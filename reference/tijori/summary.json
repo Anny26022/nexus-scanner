@@ -1,16 +1,16 @@
 {
   "source": "Tijori Finance public company pages",
-  "exportedAt": "2026-11-22T04:02:49.247672+00:00",
-  "universeSessionDate": "2026-11-20",
-  "universeRevision": "6b40d689503190c8b59b120d9f390bed17ad89e8480f22714029b9bafe1e42e6",
-  "totalSymbols": 2631,
+  "exportedAt": "2026-11-29T04:03:41.516677+00:00",
+  "universeSessionDate": "2026-11-27",
+  "universeRevision": "923301409966bcb5b229b981bdac683e183cf7ecdc4280c6703b8992a4ac4e85",
+  "totalSymbols": 2635,
   "counts": {
-    "available": 2446,
-    "no_overview": 181,
-    "unmapped": 4
+    "available": 2449,
+    "no_overview": 183,
+    "unmapped": 3
   },
-  "attemptedSymbols": 2631,
-  "withBothSections": 2440,
+  "attemptedSymbols": 2635,
+  "withBothSections": 2444,
   "refreshErrors": 0,
   "discoveryError": null,
   "complete": false,

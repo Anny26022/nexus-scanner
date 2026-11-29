@@ -13,7 +13,8 @@ import requests
 from unittest.mock import Mock
 
 import concall_history
-from concall_history import PRIVATE_FIELDS, call_state, delete_object, iso_date, list_page, post, refresh, refresh_upcoming
+from concall_history import (PRIVATE_FIELDS, call_state, delete_object, fetch_detail, iso_date, list_page, post, refresh,
+                             refresh_upcoming)
 
 
 class Store:
@@ -38,16 +39,17 @@ def row(slug, symbol='TEST', date='05 November 2026'):
                 live_data={'ltp': 1})
 
 
-def detail(slug, summary='## Key Takeaways'):
+def detail(slug, summary=None):
+    # Each call has its own summary; one shared by two companies is dropped.
     return dict({field: 'private' for field in PRIVATE_FIELDS}, slug_id=slug, concall_date=None,
-                concall_time='16:00', markdown_summary=summary,
+                concall_time='16:00', markdown_summary=f'## Key Takeaways ({slug})' if summary is None else summary,
                 transcript_with_names=[{'speakername': 'CEO', 'text': 'hi'}], forensic_flags={'flags': []})
 
 
 class Provider:
     def __init__(self, pages, details=None, fail_pages=()):
         self.pages, self.details, self.fail_pages = pages, details or {}, set(fail_pages)
-        self.listed, self.fetched = [], []
+        self.listed, self.fetched, self.seo_symbols = [], [], {}
 
     def list_page(self, page):
         self.listed.append(page)
@@ -55,8 +57,9 @@ class Provider:
             raise requests.ConnectionError('down')
         return self.pages[page - 1], page < len(self.pages)
 
-    def fetch_detail(self, slug):
+    def fetch_detail(self, slug, seo_symbol=None):
         self.fetched.append(slug)
+        self.seo_symbols[slug] = seo_symbol
         return self.details.get(slug) or detail(slug)
 
 
@@ -83,7 +86,7 @@ class ConcallHistoryTests(unittest.TestCase):
         entry = self.index()['calls']['a-q2-fy27']
         self.assertEqual((entry['symbol'], entry['date'], entry['time']), ('A', '2026-11-05', '16:00'))
         stored = self.store.load(entry['object'])['call']
-        self.assertEqual(stored['markdown_summary'], '## Key Takeaways')
+        self.assertEqual(stored['markdown_summary'], '## Key Takeaways (a-q2-fy27)')
         self.assertEqual(PRIVATE_FIELDS & set(stored), set())
         self.assertEqual(PRIVATE_FIELDS & set(entry), set())
 
@@ -151,10 +154,10 @@ class ConcallHistoryTests(unittest.TestCase):
 
     def test_a_detail_failure_is_pending_not_fatal(self):
         class Failing(Provider):
-            def fetch_detail(self, slug):
+            def fetch_detail(self, slug, seo_symbol=None):
                 if slug == 'bad':
                     raise requests.Timeout('slow')
-                return super().fetch_detail(slug)
+                return super().fetch_detail(slug, seo_symbol)
         report = self.run_refresh(Failing([[row('ok'), row('bad')]]))
         self.assertEqual((report['added'], report['pending']), (1, 1))
         # The published index says only that the request failed; the detail is in the run report.
@@ -298,6 +301,106 @@ class ConcallHistoryTests(unittest.TestCase):
         delete_object(Store(4), 'x.json.gz')
         with self.assertRaises(subprocess.CalledProcessError):
             delete_object(Store(1), 'x.json.gz')
+
+    def test_another_quarters_call_under_a_slug_is_not_stored(self):
+        # The provider answers honasa-q1-fy27 with the Q2FY27 call, which honasa-q2-fy27 also lists.
+        newest = dict(detail('honasa-q1-fy27', summary='## Q2'), concall_quarter='Q2FY27', concall_date='2026-11-06')
+        provider = Provider([[dict(row('honasa-q1-fy27', 'HONASA', date='13 August 2026'), concall_quarter='Q1FY27')]],
+                            {'honasa-q1-fy27': newest})
+        report = self.run_refresh(provider)
+        entry = self.index()['calls']['honasa-q1-fy27']
+        self.assertEqual((entry['object'], entry['date'], entry['status']), (None, '2026-08-13', 'provider returned another call'))
+        self.assertEqual(report['failures'], {'honasa-q1-fy27': 'provider returned the Q2FY27 call'})
+
+    def test_a_stored_call_whose_date_is_not_the_listed_one_is_dropped(self):
+        # Stored before the quarter check: the object is the newest call, dated 6 November, not the listed 13 August.
+        stale = dict(detail('honasa-q1-fy27', summary='## Q2'), concall_date='2026-11-06')
+        listed = dict(row('honasa-q1-fy27', 'HONASA', date='13 August 2026'), concall_quarter='Q1FY27')
+        self.run_refresh(Provider([[listed]], {'honasa-q1-fy27': stale}))
+        first = self.index()['calls']['honasa-q1-fy27']['object']['sha256']
+        provider = Provider([[listed]], {'honasa-q1-fy27': dict(stale, concall_quarter='Q2FY27')})
+        report = self.run_refresh(provider, full=True)
+        entry = self.index()['calls']['honasa-q1-fy27']
+        self.assertEqual((report['dropped'], entry['object'], entry['date']), (1, None, '2026-08-13'))
+        self.assertNotIn('time', entry)
+        self.assertEqual(entry['superseded'], [first])
+        self.assertEqual(provider.fetched, ['honasa-q1-fy27'])
+
+    def test_a_summary_filed_under_two_companies_is_dropped_from_both(self):
+        hexacom = {'bhartiartl-q2-fy27': detail('bhartiartl-q2-fy27', summary='## Hexacom'),
+                   'bhartihexa-q2-fy27': detail('bhartihexa-q2-fy27', summary='## Hexacom')}
+        listed = [[row('bhartiartl-q2-fy27', 'BHARTIARTL', date='20 November 2026'),
+                   row('bhartihexa-q2-fy27', 'BHARTIHEXA', date='20 November 2026'), row('tcs-q2-fy27', 'TCS')]]
+        report = self.run_refresh(Provider(listed, hexacom))
+        calls = self.index()['calls']
+        self.assertEqual([(calls[s]['object'], calls[s]['status']) for s in ('bhartiartl-q2-fy27', 'bhartihexa-q2-fy27')],
+                         [(None, 'summary of another company')] * 2)
+        self.assertTrue(calls['tcs-q2-fy27']['object'])
+        self.assertEqual(report['duplicates'], {})
+        self.assertEqual(report['failures']['bhartihexa-q2-fy27'], 'summary also stored for bhartiartl-q2-fy27')
+        # A retry that still gets the shared summary stores nothing; once the provider fixes one, both come back.
+        uploads = len(self.store.objects)
+        self.refresh_on(Provider(listed, hexacom), '2026-11-22T16:30:00+05:30')
+        self.assertEqual(len(self.store.objects), uploads)
+        fixed = dict(hexacom, **{'bhartiartl-q2-fy27': detail('bhartiartl-q2-fy27', summary='## Airtel')})
+        self.refresh_on(Provider(listed, fixed), '2026-11-23T16:30:00+05:30')
+        self.refresh_on(Provider(listed, fixed), '2026-11-24T16:30:00+05:30')
+        calls = self.index()['calls']
+        self.assertTrue(calls['bhartiartl-q2-fy27']['object'] and calls['bhartihexa-q2-fy27']['object'])
+
+    def test_the_weekly_run_rechecks_old_calls_stored_without_a_digest_once(self):
+        listed = [[row('bhartiartl-q2-fy27', 'BHARTIARTL', date='01 October 2026'),
+                   row('bhartihexa-q2-fy27', 'BHARTIHEXA', date='01 October 2026')]]
+        hexacom = {s: detail(s, summary='## Hexacom') for s in ('bhartiartl-q2-fy27', 'bhartihexa-q2-fy27')}
+        self.run_refresh(Provider(listed))
+        index = self.index()
+        for entry in index['calls'].values():
+            entry.pop('summary', None)
+        self.output.write_text(json.dumps(index))
+        weekly = Provider(listed, hexacom)
+        self.refresh_on(weekly, '2026-11-23T16:30:00+05:30', full=True)
+        self.assertEqual(sorted(weekly.fetched), ['bhartiartl-q2-fy27', 'bhartihexa-q2-fy27'])
+        self.assertEqual([entry['object'] for entry in self.index()['calls'].values()], [None, None])
+
+    def test_one_companys_summary_under_two_of_its_slugs_is_only_reported(self):
+        same = {'a-q2-fy27': detail('a-q2-fy27', summary='## A'), 'a-q2-fy27-2': detail('a-q2-fy27-2', summary='## A')}
+        report = self.run_refresh(Provider([[row('a-q2-fy27', 'A'), row('a-q2-fy27-2', 'A')]], same))
+        self.assertEqual(list(report['duplicates'].values()), [['a-q2-fy27', 'a-q2-fy27-2']])
+
+    def test_a_call_is_fetched_from_the_quarter_endpoint_with_its_seo_symbol(self):
+        response = Mock(status_code=200)
+        response.json.return_value = {'status': 'success', 'data': {
+            'slug_id': 'honasa-q1-fy27', 'concall_quarter': 'Q1FY27', 'markdown_summary': '## Q1',
+            'insights': {'windows': [{'flags': [{'type': 'red', 'title': 'A'}]}, {'flags': [{'type': 'green', 'title': 'B'}]}]}}}
+        session = Mock()
+        session.post.return_value = response
+        detail = fetch_detail(session, 'honasa-q1-fy27', 'mama-earth-ltd')
+        url, = session.post.call_args.args
+        self.assertTrue(url.endswith('/live-call/fetch-company-quarter-summary'))
+        self.assertEqual(session.post.call_args.kwargs['json'], {'slug': 'honasa-q1-fy27', 'seo_symbol': 'mama-earth-ltd'})
+        # Stored in get-by-slug's shape, which the site reads.
+        self.assertEqual([w['flags'][0]['title'] for w in detail['forensic_flags']['flags']], ['A', 'B'])
+        self.assertNotIn('insights', detail)
+        fetch_detail(session, 'honasa-q1-fy27')
+        self.assertTrue(session.post.call_args.args[0].endswith('/live-call/get-by-slug'))
+
+    def test_the_listed_seo_symbol_is_passed_to_the_fetch(self):
+        provider = Provider([[dict(row('honasa-q1-fy27', 'HONASA'), seo_symbol='mama-earth-ltd')]])
+        self.run_refresh(provider)
+        self.assertEqual(provider.seo_symbols, {'honasa-q1-fy27': 'mama-earth-ltd'})
+        self.assertEqual(self.index()['calls']['honasa-q1-fy27']['seoSymbol'], 'mama-earth-ltd')
+
+    def test_a_call_answered_with_another_call_is_retried_daily_and_a_spaced_quarter_matches(self):
+        listed = [[dict(row('honasa-q1-fy27', 'HONASA', date='13 August 2026'), concall_quarter='Q1FY27')]]
+        newest = dict(detail('honasa-q1-fy27'), concall_quarter='Q2FY27')
+        self.run_refresh(Provider(listed, {'honasa-q1-fy27': newest}))
+        own = dict(detail('honasa-q1-fy27', summary='## Q1'), concall_quarter='Q1 FY27', concall_date='2026-08-13')
+        daily = Provider(listed, {'honasa-q1-fy27': own})
+        self.refresh_on(daily, '2026-11-23T16:30:00+05:30')
+        entry = self.index()['calls']['honasa-q1-fy27']
+        self.assertEqual(daily.fetched, ['honasa-q1-fy27'])
+        self.assertEqual(self.store.load(entry['object'])['call']['markdown_summary'], '## Q1')
+        self.assertNotIn('status', entry)
 
     def test_a_failed_or_emptied_recheck_keeps_the_stored_version(self):
         self.refresh_on(Provider([[row('a', date='20 November 2026')]]), '2026-11-21T16:30:00+05:30')

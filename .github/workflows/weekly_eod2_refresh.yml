@@ -10,6 +10,9 @@ permissions:
 concurrency:
   # Do not let the long-history overlay race the normal daily publication.
   group: daily-data-refresh
+  # queue: max keeps up to 100 waiting runs, not one: the default cancels an older waiting run when a newer one arrives,
+  # and the nexus-gh-cron Worker never retries a scheduled run it finds cancelled.
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -74,13 +77,16 @@ jobs:
 
       - name: Verify Pipeline Code
         run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
           python -m unittest discover -s tools -p test_export_tijori_overviews.py
           cd "DO NOT DELETE EDL PIPELINE"
           python -m unittest discover -s tests -v
           python -m compileall -q .
 
       - name: Verify scanner publication
-        run: python -m unittest discover -s frontend -p 'test_*.py' -v
+        run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
+          python -m unittest discover -s frontend -p 'test_*.py' -v
 
       - name: Install R2 uploader
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
@@ -106,6 +112,21 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python frontend/site_data.py pull
 
+      - name: Refresh optional Earnings Pulse history
+        continue-on-error: true
+        # Usually ~10 s; capped so a slow provider cannot hold up the release (the index is replaced atomically,
+        # so a stopped run leaves the previous one for the build).
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        # Before the build, so a filing Pulse first lists today reaches the Earnings scans in this run's release.
+        # India's calendar only; the US refresh keeps the US one (us_daily_refresh.yml).
+        run: python frontend/earningspulse_history.py --markets IN
+
       - name: Fetch refresh inputs
         id: fetch
         env:
@@ -123,6 +144,7 @@ jobs:
           phase: fetch
 
       - name: Build and publish validated data
+        id: build
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
@@ -137,15 +159,21 @@ jobs:
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase build --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
 
+      # Only after a build that passed: a rejected run's build caches would carry into the next run. The fetch phase's
+      # save above still keeps what this run downloaded.
       - name: Save history after build
-        if: always() && steps.fetch.outcome == 'success'
+        if: always() && steps.fetch.outcome == 'success' && steps.build.outcome == 'success'
         continue-on-error: true
         uses: ./.github/actions/save-refresh-history
         with:
           phase: build
 
-      # Only after a successful build; a failed push stops the run before anything is committed.
+      # Straight after the build, which has already made the release live, so a later step that fails cannot leave R2
+      # state a session behind. A failed push does not skip the steps below (this run's indexes still go live); it
+      # stops the commit, and the last step fails the run.
       - name: Push pipeline state to R2
+        id: state_push
+        continue-on-error: true
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -154,6 +182,8 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python tools/pipeline_state.py push
 
+      # Tijori and the Dhan groups only refresh reference/ files the commit below records; the build never reads
+      # them, so running them after it delays nothing.
       - name: Refresh Tijori company overviews
         id: tijori_refresh
         continue-on-error: true
@@ -204,17 +234,6 @@ jobs:
           temporary.replace(path)
           PYTHON
 
-      - name: Refresh optional Earnings Pulse history
-        continue-on-error: true
-        timeout-minutes: 25
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
-          R2_BUCKET: nexus-screener-chart-data
-        run: python frontend/earningspulse_history.py
-
       - name: Fetch and publish Earnings Pulse Heatmap
         continue-on-error: true
         env:
@@ -248,10 +267,17 @@ jobs:
         run: python frontend/site_data.py push-indexes
 
       - name: Commit and Push Results
+        if: steps.state_push.outcome == 'success'
         uses: ./.github/actions/commit-refresh-outputs
         with:
           weekly: 'true'
           commit-message: 'Automated weekly adjusted OHLCV refresh'
+
+      - name: Fail the run when the pipeline state push failed
+        if: steps.state_push.outcome == 'failure'
+        run: |
+          echo "::error::Pipeline state was not pushed to R2, so nothing was committed; the next run starts from the last pushed state."
+          exit 1
 
       - name: Upload Refresh Diagnostics
         if: always()

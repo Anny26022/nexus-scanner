@@ -2,13 +2,21 @@ name: Daily Data Refresh
 
 on:
   # Started on time by the nexus-gh-cron Worker in new_nexys_ultimate (workers/gh-cron/schedule.ts), not a GitHub schedule.
-  workflow_dispatch: # Allows manual trigger from GitHub UI
+  workflow_dispatch:
+    inputs:
+      filing_backups:
+        description: Rebuild the filing archives (the weekly run always does)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
 
 concurrency:
   group: daily-data-refresh
+  # queue: max keeps up to 100 waiting runs, not one: the default cancels an older waiting run when a newer one arrives,
+  # and the nexus-gh-cron Worker never retries a scheduled run it finds cancelled.
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -71,12 +79,15 @@ jobs:
 
       - name: Verify Pipeline Code
         run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
           cd "DO NOT DELETE EDL PIPELINE"
           python -m unittest discover -s tests -v
           python -m compileall -q .
 
       - name: Verify scanner publication
-        run: python -m unittest discover -s frontend -p 'test_*.py' -v
+        run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
+          python -m unittest discover -s frontend -p 'test_*.py' -v
 
       - name: Install R2 uploader
         run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
@@ -102,12 +113,33 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python frontend/site_data.py pull
 
+      - name: Refresh optional Earnings Pulse history
+        continue-on-error: true
+        # Usually ~10 s; capped so a slow provider cannot hold up the release (the index is replaced atomically,
+        # so a stopped run leaves the previous one for the build).
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        # Before the build, so a filing Pulse first lists today reaches the Earnings scans in this run's release.
+        # India's calendar only; the US refresh keeps the US one (us_daily_refresh.yml).
+        run: python frontend/earningspulse_history.py --markets IN
+
       - name: Fetch refresh inputs
         id: fetch
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
         run: |
+          # The EOD2 overlay is optional here (the weekly run requires it): without a usable checkout the import skips.
+          if ! reason=$(cd "DO NOT DELETE EDL PIPELINE" && python -c 'import os, import_eod2_ohlcv as e; e.resolve_eod2_data_dir(os.environ["EDL_EOD2_DATA_DIR"])' 2>&1); then
+            # The error's last line (resolve_eod2_data_dir's ValueError) says why.
+            echo "::warning::No usable EOD2 checkout (${reason##*$'\n'}); the EOD2 overlay is skipped this run."
+            unset EDL_EOD2_DATA_DIR
+          fi
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase fetch --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
 
@@ -119,11 +151,13 @@ jobs:
           phase: fetch
 
       - name: Build and publish validated data
+        id: build
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
           EDL_CHART_STORAGE: r2
-          EDL_FILING_BACKUPS: ${{ github.event_name == 'schedule' && '0' || '1' }}
+          # Scheduled runs (gh-cron sends no inputs) skip them; the weekly run and an opted-in manual run build them.
+          EDL_FILING_BACKUPS: ${{ inputs.filing_backups && '1' || '0' }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -133,23 +167,28 @@ jobs:
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase build --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
 
+      # Only after a build that passed: a rejected run's build caches would carry into the next run. The fetch phase's
+      # save above still keeps what this run downloaded.
       - name: Save history after build
-        if: always() && steps.fetch.outcome == 'success'
+        if: always() && steps.fetch.outcome == 'success' && steps.build.outcome == 'success'
         continue-on-error: true
         uses: ./.github/actions/save-refresh-history
         with:
           phase: build
 
-      - name: Refresh optional Earnings Pulse history
+      # Straight after the build, which has already made the release live, so a later step that fails cannot leave R2
+      # state a session behind. A failed push does not skip the steps below (this run's indexes still go live); it
+      # stops the commit, and the last step fails the run.
+      - name: Push pipeline state to R2
+        id: state_push
         continue-on-error: true
-        timeout-minutes: 25
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           R2_BUCKET: nexus-screener-chart-data
-        run: python frontend/earningspulse_history.py
+        run: python tools/pipeline_state.py push
 
       - name: Fetch and publish Earnings Pulse Heatmap
         continue-on-error: true
@@ -183,21 +222,18 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python frontend/site_data.py push-indexes
 
-      # Only after a successful build; a failed push stops the run before anything is committed.
-      - name: Push pipeline state to R2
-        env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
-          R2_BUCKET: nexus-screener-chart-data
-        run: python tools/pipeline_state.py push
-
       - name: Commit and Push Results
+        if: steps.state_push.outcome == 'success'
         uses: ./.github/actions/commit-refresh-outputs
         with:
           weekly: 'false'
           commit-message: 'Automated Daily Data Refresh'
+
+      - name: Fail the run when the pipeline state push failed
+        if: steps.state_push.outcome == 'failure'
+        run: |
+          echo "::error::Pipeline state was not pushed to R2, so nothing was committed; the next run starts from the last pushed state."
+          exit 1
 
       - name: Upload Refresh Diagnostics
         if: always()

@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # This checks more than the artifact allowlist: environments, conditions, timeouts,
 # cache keys, EOD2 policies, Tijori work and diagnostic uploads must stay identical.
 BASELINES = {
-    "daily_refresh.yml": "50dcebc4e602fc79459072d614c1e6dd6c5078eae785db2d38521978899b0a0b",
-    "weekly_eod2_refresh.yml": "0ac2167db814f1dc46a036bd94c81aa7b7ac01afabdbfd024e85a18065c66fda",
+    "daily_refresh.yml": "73501637788d517d689f9f081efdf49821ed0a4f25e92dafa87a60d764ef17f5",
+    "weekly_eod2_refresh.yml": "49dbb48396706e90e6a2e282bc67a6e7abc3c0fdb792298cb3711748c1a1da5e",
 }
 
 
@@ -36,8 +36,12 @@ def normalized(steps):
 
 
 class RefreshWorkflowTests(unittest.TestCase):
-    def test_backup_policy_preserves_manual_runs_and_weekly_archives(self):
-        for name, expected in [('daily_refresh.yml', "${{ github.event_name == 'schedule' && '0' || '1' }}"),
+    def test_backup_policy_skips_scheduled_daily_runs_and_keeps_weekly_archives(self):
+        # gh-cron starts the daily run through workflow_dispatch with no inputs, so only an opted-in manual run builds them.
+        daily = document('.github/workflows/daily_refresh.yml')
+        option = daily.get('on', daily.get(True))['workflow_dispatch']['inputs']['filing_backups']
+        self.assertEqual((option['type'], option['default']), ('boolean', False))
+        for name, expected in [('daily_refresh.yml', "${{ inputs.filing_backups && '1' || '0' }}"),
                                ('weekly_eod2_refresh.yml', '1')]:
             job, = document('.github/workflows/' + name)['jobs'].values()
             build, = [step for step in job['steps'] if step['name'] == 'Build and publish validated data']
@@ -49,8 +53,13 @@ class RefreshWorkflowTests(unittest.TestCase):
                 workflow = document('.github/workflows/' + name)
                 # PyYAML YAML 1.1 treats the unquoted GitHub "on" key as True. No `schedule:`: the nexus-gh-cron
                 # Worker in new_nexys_ultimate starts both on time, through workflow_dispatch.
-                self.assertEqual(workflow.get('on', workflow.get(True)), {'workflow_dispatch': None})
-                self.assertEqual(workflow['concurrency'], {'group': 'daily-data-refresh', 'cancel-in-progress': False})
+                on = workflow.get('on', workflow.get(True))
+                self.assertEqual(set(on), {'workflow_dispatch'})
+                if name == 'weekly_eod2_refresh.yml':
+                    self.assertIsNone(on['workflow_dispatch'])
+                # queue: max: a waiting gh-cron run is never cancelled by a newer one in the shared group.
+                self.assertEqual(workflow['concurrency'], {'group': 'daily-data-refresh', 'queue': 'max',
+                                                           'cancel-in-progress': False})
                 self.assertEqual(workflow['permissions'], {'contents': 'write'})
                 job, = workflow['jobs'].values()
                 expanded = []
@@ -179,6 +188,26 @@ class RefreshWorkflowTests(unittest.TestCase):
                 if result.returncode:
                     self.assertIn('::error::Cache phase must be fetch or build', result.stdout)
 
+    def test_a_refused_push_commits_again_on_the_latest_main(self):
+        step, = document('.github/actions/commit-refresh-outputs/action.yml')['runs']['steps']
+        # git push is refused once (main moved on), then accepted; sleep is a no-op.
+        fake = ("pushes=0; sleep() { :; }; git() { printf '%s\\0' \"$@\"; printf '\\n';"
+                " if [ \"$1\" = push ]; then pushes=$((pushes+1)); [ $pushes -gt 1 ]; fi; };\n")
+        env = dict(os.environ, WEEKLY_REFRESH='false', REFRESH_COMMIT_MESSAGE='m')
+        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', fake + step['run']],
+                                env=env, capture_output=True, text=True, check=True)
+        calls = [line.rstrip('\0').split('\0') for line in result.stdout.splitlines()]
+        self.assertEqual([call[0] for call in calls if call[0] in ('fetch', 'reset', 'commit', 'push')],
+                         ['fetch', 'reset', 'commit', 'push'] * 2)
+        # Every push refused: five attempts, a wait only between them, then the error.
+        refused = "sleep() { echo slept; }; git() { printf '%s\\0' \"$@\"; printf '\\n'; [ \"$1\" != push ]; };\n"
+        result = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', refused + step['run']],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.count('slept'), 4)
+        self.assertEqual(sum(line.startswith('push') for line in result.stdout.splitlines()), 5)
+        self.assertIn('Could not push the refresh commit after 5 attempts', result.stdout)
+
     def test_commit_shell_preserves_allowlist_without_running_git(self):
         step, = document('.github/actions/commit-refresh-outputs/action.yml')['runs']['steps']
         subprocess.run(['bash', '-n'], input=step['run'], text=True, check=True)
@@ -195,6 +224,8 @@ class RefreshWorkflowTests(unittest.TestCase):
                 self.assertIn(['reset', '--mixed', 'origin/main'], calls)
                 self.assertIn(['commit', '-m', message], calls)
                 self.assertEqual(calls[-1], ['push'])
+                # Retries commit again on the new tip; nothing rebases or stashes the working tree.
+                self.assertFalse(any(call[0] in ('pull', 'rebase', 'stash') for call in calls))
                 # Carried-over pipeline files go to R2 (tools/pipeline_state.py), never into Git history.
                 staged = {path for call in calls if call[0] == 'add' for path in call[1:]}
                 self.assertFalse(any(path.startswith('DO NOT DELETE EDL PIPELINE/') for path in staged))
@@ -239,38 +270,138 @@ class RefreshWorkflowTests(unittest.TestCase):
                 self.assertLess(pull, names.index('Fetch refresh inputs'))
                 self.assertLess(names.index('Build and publish validated data'), push)
                 self.assertLess(push, names.index('Commit and Push Results'))
+                # Straight after the build, which has already made the release live: a later optional or index
+                # step that fails must not leave R2 state a session behind.
+                self.assertEqual(push, names.index('Save history after build') + 1)
                 step = job['steps'][push]
-                # Default success(): a failed build never pushes, and a failed push stops the commit.
+                # Default success(): a failed build never pushes.
                 self.assertNotIn('if', step)
-                self.assertNotIn('continue-on-error', step)
+                # A failed push skips no later step (the run's indexes still go live), but stops the commit and fails
+                # the run.
+                self.assertIs(step['continue-on-error'], True)
+                self.assertEqual(step['id'], 'state_push')
+                commit = names.index('Commit and Push Results')
+                self.assertEqual(job['steps'][commit]['if'], "steps.state_push.outcome == 'success'")
+                fail = job['steps'][names.index('Fail the run when the pipeline state push failed')]
+                self.assertEqual(fail['if'], "steps.state_push.outcome == 'failure'")
+                self.assertIn('exit 1', fail['run'])
+                self.assertNotIn('if', job['steps'][names.index('Publish site indexes to R2')])
         job, = document('.github/workflows/backfill_historical_snapshots.yml')['jobs'].values()
         names = [step['name'] for step in job['steps']]
         self.assertLess(names.index('Pull pipeline state from R2'), names.index('Generate Historical Snapshots'))
         self.assertNotIn('Push pipeline state to R2', names)
         upload = next(step for step in job['steps'] if step['name'] == 'Upload to Cloudflare R2')['run']
+        self.assertEqual(upload.strip(), 'python tools/upload_snapshots.py outputs/historical_snapshots snapshots .upload_verified')
         # Same object metadata as the daily archive (frontend/session_history.py).
-        self.assertIn("ExtraArgs={'ContentType': 'application/gzip'}", upload)
-        self.assertNotIn('ContentEncoding', upload)
+        source = (ROOT / 'tools/upload_snapshots.py').read_text()
+        self.assertIn("ContentType='application/gzip'", source)
+        self.assertNotIn('ContentEncoding', source)
 
     def test_backfill_upload_is_a_successful_no_op_when_every_date_is_archived(self):
         import sys, tempfile, types
-        job, = document('.github/workflows/backfill_historical_snapshots.yml')['jobs'].values()
-        run = next(step for step in job['steps'] if step['name'] == 'Upload to Cloudflare R2')['run']
-        script = run.split("<< 'EOF'\n", 1)[1].rsplit('\nEOF', 1)[0]
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import upload_snapshots
         env = {'R2_ACCOUNT_ID': 'a', 'R2_ACCESS_KEY_ID': 'b', 'R2_SECRET_ACCESS_KEY': 'c'}
         with tempfile.TemporaryDirectory() as folder:
-            previous = Path.cwd()
-            os.chdir(folder)
-            try:
-                with unittest.mock.patch.dict(sys.modules, {'boto3': types.SimpleNamespace(client=lambda *a, **k: None)}), \
-                        unittest.mock.patch.dict(os.environ, env), self.assertRaises(SystemExit) as exit:
-                    exec(compile(script, 'upload', 'exec'), {'__name__': '__main__'})
-            finally:
-                os.chdir(previous)
-            self.assertEqual(exit.exception.code, 0)
-            # No sentinel, so 'Commit Updated Sessions Manifest' is skipped.
-            self.assertFalse((Path(folder)/'.upload_verified').exists())
+            sentinel = Path(folder) / '.upload_verified'
+            with unittest.mock.patch.dict(sys.modules, {'boto3': types.SimpleNamespace(client=lambda *a, **k: None)}), \
+                    unittest.mock.patch.dict(os.environ, env):
+                self.assertEqual(upload_snapshots.main([folder, 'snapshots', str(sentinel)]), 0)
+            # No sentinel, so 'Publish Updated Sessions Manifest' is skipped.
+            self.assertFalse(sentinel.exists())
 
+    def test_backfill_upload_checks_each_snapshot_then_writes_the_sentinel(self):
+        import base64, gzip, hashlib, io, sys, tempfile, types
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import upload_snapshots
+        key = 'snapshots/us/2026-11-20.json.gz'
+        stored, etags, heads, puts = {}, {}, [], []
+        corrupt = []  # set to store different bytes of the same length, as a bad transfer would
+
+        class Missing(Exception):
+            response = {'ResponseMetadata': {'HTTPStatusCode': 404}, 'Error': {'Code': '404'}}
+
+        class S3:
+            def put_object(self, Bucket, Key, Body, ContentType, ContentMD5):
+                # As R2 does: a body that does not match its Content-MD5 is refused.
+                assert base64.b64encode(hashlib.md5(Body).digest()).decode() == ContentMD5
+                puts.append((Key, ContentType))
+                stored[Key] = bytes(reversed(Body)) if corrupt else Body
+                etags[Key] = '"%s"' % hashlib.md5(stored[Key]).hexdigest()
+
+            def head_object(self, Bucket, Key):
+                heads.append(Key)
+                if Key not in stored:
+                    raise Missing()
+                return {'ContentLength': len(stored[Key]), 'ETag': etags[Key]}
+
+            def get_object(self, Bucket, Key):
+                return {'Body': io.BytesIO(stored[Key])}
+
+        def run(folder, sentinel):
+            with unittest.mock.patch.dict(sys.modules, {'boto3': types.SimpleNamespace(client=lambda *a, **k: S3())}), \
+                    unittest.mock.patch.dict(os.environ, {'R2_ACCOUNT_ID': 'a', 'R2_ACCESS_KEY_ID': 'b', 'R2_SECRET_ACCESS_KEY': 'c'}):
+                return upload_snapshots.main([folder, 'snapshots/us', str(sentinel)])
+
+        def archive(data, tag=None):
+            stored[key] = data
+            etags[key] = tag or '"%s"' % hashlib.md5(data).hexdigest()
+
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / '2026-11-20.json.gz').write_bytes(b'snapshot')
+            sentinel = Path(folder) / '.upload_verified_us'
+            self.assertEqual(run(folder, sentinel), 0)
+            self.assertEqual(stored, {key: b'snapshot'})
+            self.assertEqual(puts, [(key, 'application/gzip')])
+            self.assertTrue(sentinel.exists())
+            # One check that the key is free, then one readback after the upload.
+            self.assertEqual(heads, [key] * 2)
+
+            # Archived snapshots are immutable. The same bytes again are left alone.
+            sentinel.unlink(); puts.clear()
+            self.assertEqual(run(folder, sentinel), 0)
+            self.assertEqual(puts, [])
+            # Different bytes of the same length stop the upload: the ETag, not the size, decides.
+            archive(b'snapshoT')
+            sentinel.unlink()
+            with self.assertRaises(SystemExit):
+                run(folder, sentinel)
+            self.assertEqual(stored[key], b'snapshoT')
+            self.assertFalse(sentinel.exists())
+            # A multipart object's ETag is not an MD5, so it is compared by size: a different size still stops it.
+            archive(b'snapshot-longer', '"0123abcd-2"')
+            with self.assertRaises(SystemExit):
+                run(folder, sentinel)
+            self.assertFalse(sentinel.exists())
+            archive(b'snapshot', '"0123abcd-2"')
+            self.assertEqual(run(folder, sentinel), 0)
+            self.assertEqual(puts, [])
+
+            # A re-run after a part-way failure: the same snapshot under another gzip timestamp is left alone, and the
+            # backfill goes on; different content under the same name still stops it.
+            (Path(folder) / '2026-11-20.json.gz').write_bytes(gzip.compress(b'{"day":1}', mtime=2))
+            archive(gzip.compress(b'{"day":1}', mtime=1))
+            self.assertEqual(run(folder, sentinel), 0)
+            self.assertEqual(puts, [])
+            archive(gzip.compress(b'{"day":2}', mtime=1))
+            with self.assertRaises(SystemExit):
+                run(folder, sentinel)
+            (Path(folder) / '2026-11-20.json.gz').write_bytes(b'snapshot')
+
+            # A stored copy whose bytes differ from what was sent fails the readback, and no sentinel is written.
+            del stored[key]
+            sentinel.unlink()
+            corrupt.append(True)
+            with self.assertRaises(SystemExit):
+                run(folder, sentinel)
+            self.assertFalse(sentinel.exists())
+        # The US backfill runs the same tool into its own prefix and sentinel.
+        job, = document('.github/workflows/us_backfill_historical_snapshots.yml')['jobs'].values()
+        upload = next(step for step in job['steps'] if step['name'] == 'Upload to Cloudflare R2')['run']
+        self.assertEqual(upload.strip(), 'python tools/upload_snapshots.py outputs/historical_snapshots/us snapshots/us .upload_verified_us')
+        # The manifest is published on the same sentinel the uploader writes.
+        publish = next(step for step in job['steps'] if step['name'] == 'Publish Updated US Sessions Manifest')
+        self.assertEqual(publish['if'], "${{ hashFiles('.upload_verified_us') != '' }}")
 
 if __name__ == '__main__':
     unittest.main()

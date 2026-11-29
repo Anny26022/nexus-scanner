@@ -11,6 +11,12 @@ days plus a rotating eighth of older ones (every call about every two months). A
 Each call keeps exactly one object: a revised call's previous object is deleted on the next run, once the index
 naming its replacement is live (a run pulls the live index before it starts).
 
+The provider's get-by-slug answers an older slug (honasa-q1-fy27) with the company's newest call, so calls are fetched
+from its quarter endpoint, which answers with the slug's own call. A detail whose quarter is still not the listed one is
+not stored, and a stored call whose date is not the listed date is dropped and fetched again.
+A summary held by more than one company's call is dropped from all of them (the provider has filed one company's
+summary under another's); other summaries stored for more than one call are reported.
+
 Upcoming calls and today's (with their live status) are rewritten to concalls/upcoming.json on every run.
 
     python frontend/concall_history.py           # daily
@@ -52,6 +58,8 @@ RECHECK_WEEKLY_DAYS = 7
 # A call still without a summary after this long is retried only in the weekly rotation.
 PENDING_WEEKLY_DAYS = 90
 RECHECK_ROTATION = 8
+SHARED = 'summary of another company'
+WRONG_CALL = 'provider returned another call'
 # Fetched calls are uploaded and the index rewritten after each batch, so a run cut short keeps its progress.
 BATCH = 250
 # Far beyond the ~26 pages the provider has; stops a runaway walk if it keeps answering has_next.
@@ -99,8 +107,17 @@ def list_page(session, page):
     return valid, bool(pagination.get('has_next'))
 
 
-def fetch_detail(session, slug):
-    detail = post(session, 'live-call/get-by-slug', {'slug': slug})
+def fetch_detail(session, slug, seo_symbol=None):
+    """The call a slug names. get-by-slug answers an older slug with the company's newest call; the quarter endpoint
+    answers with the slug's own call, so it is used whenever the list gave the call's seo_symbol."""
+    if not seo_symbol:
+        detail = post(session, 'live-call/get-by-slug', {'slug': slug})
+    else:
+        detail = post(session, 'live-call/fetch-company-quarter-summary', {'slug': slug, 'seo_symbol': seo_symbol})
+        # It names get-by-slug's forensic_flags.flags insights.windows; stored calls keep the one shape the site reads.
+        insights = detail.pop('insights', None)
+        if 'forensic_flags' not in detail and isinstance(insights, dict):
+            detail['forensic_flags'] = {'flags': insights.get('windows') or []}
     if detail.get('slug_id') not in (None, slug):
         raise ValueError(f'Provider returned {detail.get("slug_id")} for {slug}')
     return detail
@@ -123,6 +140,7 @@ def entry_for(row, previous=None):
         'symbol': row['company_symbol'].strip(), 'isin': row.get('isin') or None, 'name': row.get('company_name'),
         'quarter': row.get('concall_quarter'), 'sector': row.get('sector'), 'subSector': row.get('sub_sector'),
         'marketCapType': row.get('market_cap_type'), 'filing': row.get('pdf_link') or None,
+        'seoSymbol': row.get('seo_symbol') or None,
     }.items() if value is not None})
     entry['date'] = entry.get('date') or iso_date(row.get('concall_date'))
     entry.setdefault('object', None)
@@ -140,6 +158,26 @@ def pack(folder, store, slug, detail, current=None):
         return current
     (folder / f'{digest}.json.gz').write_bytes(compressed)
     return {'sha256': digest, 'url': f'{store.base_url}/objects/{digest}.json.gz', 'bytes': len(compressed)}
+
+
+def summary_digest(detail):
+    return hashlib.sha256(str(detail.get('markdown_summary') or '').strip().encode()).hexdigest()[:16]
+
+
+def shared_with(calls, slug, digest):
+    """Other companies' calls that hold this summary (stored, or kept pending for sharing it)."""
+    symbol = calls[slug].get('symbol')
+    return sorted(other for other, entry in calls.items()
+                  if digest and entry.get('summary') == digest and entry.get('symbol') != symbol)
+
+
+def duplicate_summaries(calls):
+    """Stored calls that share one summary, by digest: each call has its own, so these are provider mix-ups."""
+    groups = {}
+    for slug, entry in calls.items():
+        if entry.get('object') and entry.get('summary'):
+            groups.setdefault(entry['summary'], []).append(slug)
+    return {digest: sorted(slugs) for digest, slugs in sorted(groups.items()) if len(slugs) > 1}
 
 
 def write_index(output, calls, checked_at):
@@ -161,7 +199,7 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
     calls = {slug: dict(entry) for slug, entry in previous['calls'].items()}
     # Detailed errors stay in this report (a run artifact); the published index carries only a status.
     report = {'checkedAt': checked_at, 'full': full, 'pages': 0, 'listed': 0, 'added': 0, 'pending': 0,
-              'rechecked': 0, 'updated': 0, 'deleted': 0, 'failures': {}, 'errors': {}}
+              'rechecked': 0, 'updated': 0, 'deleted': 0, 'dropped': 0, 'failures': {}, 'errors': {}}
     today = checked_at[:10]
 
     # The index this run starts from is the live one, so it already names the replacements of these objects.
@@ -196,6 +234,16 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
         all_stored = bool(rows) and all((calls.get(row['slug_id']) or {}).get('object') for row in rows)
         for row in rows:
             entry = calls[row['slug_id']] = entry_for(row, calls.get(row['slug_id']))
+            listed = iso_date(row.get('concall_date'))
+            if entry.get('object') and listed and entry.get('date') != listed:
+                # The stored object is another call (its date is the stored call's): the provider has answered an
+                # older slug with the company's newest call. It is dropped and fetched again.
+                entry['superseded'] = [*entry.get('superseded', ()), entry['object']['sha256']]
+                entry['object'], entry['date'] = None, listed
+                # Its summary digest stays, so a company that shares it is still caught below.
+                for key in ('checked', 'updated', 'time'):
+                    entry.pop(key, None)
+                report['dropped'] += 1
             if not entry.get('date'):
                 # The provider lists recent calls as 'Today' or 'Yesterday'; their age is counted from here.
                 entry.setdefault('firstSeen', today)
@@ -224,8 +272,10 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
             when = entry.get('date') or ''
             if when >= since(RECHECK_DAILY_DAYS):
                 return True
-            return full and (when >= since(RECHECK_WEEKLY_DAYS) or rotating(slug))
-        if not entry.get('attempts'):
+            # A call stored before summaries had digests is rechecked once, so a shared summary is caught.
+            return full and (when >= since(RECHECK_WEEKLY_DAYS) or rotating(slug) or not entry.get('summary'))
+        # A call the provider answered with another call is retried every run; the quarter endpoint fixes most.
+        if not entry.get('attempts') or entry.get('status') == WRONG_CALL:
             return True
         when = entry.get('date') or entry.get('firstSeen') or today
         if full:
@@ -236,11 +286,16 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
                     key=lambda slug: calls[slug].get('date') or '', reverse=True)
     def one(slug):
         try:
-            detail = fetch_detail(slug)
+            detail = fetch_detail(slug, calls[slug].get('seoSymbol'))
         except (requests.RequestException, ValueError, KeyError, TypeError) as error:
             return slug, None, 'provider request failed', str(error)
         if not str(detail.get('markdown_summary') or '').strip():
             return slug, None, 'summary not ready', 'summary not ready'
+        # The provider answers an older slug (honasa-q1-fy27) with the company's newest call (Q2FY27).
+        quarter, listed = detail.get('concall_quarter'), calls[slug].get('quarter')
+        # The quarter endpoint has answered 'Q1 FY27' for Q1FY27.
+        if quarter and listed and quarter.replace(' ', '') != listed.replace(' ', ''):
+            return slug, None, WRONG_CALL, f'provider returned the {quarter} call'
         return slug, detail, None, None
 
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -250,13 +305,18 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
                 for slug, detail, status, error in pool.map(one, wanted[start:start + BATCH]):
                     entry = calls[slug]
                     current = entry.get('object')
+                    if detail is not None and not current and shared_with(calls, slug, summary_digest(detail)):
+                        # Kept with its digest, so the other company's call is dropped below and both stay out.
+                        entry['summary'] = summary_digest(detail)
+                        detail, status = None, SHARED
+                        error = f"summary also stored for {', '.join(shared_with(calls, slug, entry['summary']))}"
                     if current:
                         report['rechecked'] += 1
                         if detail is None:
                             # A failed or emptied re-check keeps the stored version.
                             report['failures'][slug] = f'recheck: {error}'
                             continue
-                        entry['checked'] = today
+                        entry['checked'], entry['summary'] = today, summary_digest(detail)
                         revised = pack(folder, store, slug, detail, current)
                         if revised is not current:
                             # The previous object goes on the next run, after this index is live.
@@ -276,7 +336,7 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
                     entry['date'] = iso_date(detail.get('concall_date')) or entry.get('date')
                     entry['time'] = detail.get('concall_time') or entry.get('time')
                     entry['object'] = pack(folder, store, slug, detail)
-                    entry['checked'] = today
+                    entry['checked'], entry['summary'] = today, summary_digest(detail)
                     report['added'] += 1
                     added += 1
                 if added:
@@ -286,6 +346,18 @@ def refresh(output, store, list_page, fetch_detail, *, full, checked_at, workers
             if progress:
                 progress(report)
 
+    # The provider sometimes files one company's summary under another's call; which one it belongs to is
+    # unknown, so every call holding it is dropped. They are retried as pending calls and come back once it is fixed.
+    for slug in [slug for slug, entry in calls.items() if entry.get('object')
+                 and shared_with(calls, slug, entry.get('summary'))]:
+        entry = calls[slug]
+        entry['superseded'] = [*entry.get('superseded', ()), entry['object']['sha256']]
+        entry['object'], entry['status'], entry['attempts'] = None, SHARED, entry.get('attempts') or 1
+        for key in ('checked', 'updated'):
+            entry.pop(key, None)
+        report['dropped'] += 1
+        report['failures'][slug] = f"summary also stored for {', '.join(shared_with(calls, slug, entry['summary']))}"
+    report['duplicates'] = duplicate_summaries(calls)
     if calls != previous['calls']:
         write_index(output, calls, checked_at)
     return report
@@ -397,7 +469,7 @@ def main(argv=None):
 
     started = time.perf_counter()
     report = refresh(OUTPUT, store, lambda page: list_page(session(), page),
-                     lambda slug: fetch_detail(session(), slug), full=args.full, checked_at=now, workers=args.workers,
+                     lambda slug, seo_symbol: fetch_detail(session(), slug, seo_symbol), full=args.full, checked_at=now, workers=args.workers,
                      progress=lambda partial: write_json(REPORT, partial),
                      delete=lambda name: delete_object(store, name))
     report['upcoming'] = refresh_upcoming(UPCOMING, lambda: fetch_upcoming(session()), lambda: fetch_today(session()),
@@ -407,6 +479,9 @@ def main(argv=None):
     report['seconds'] = round(time.perf_counter() - started, 1)
     write_json(REPORT, report)
     print(json.dumps(report), flush=True)
+    if report['duplicates']:
+        print(f"::warning::{len(report['duplicates'])} concall summaries are stored for more than one call: "
+              f"{list(report['duplicates'].values())}", flush=True)
     if report['errors']:
         print('::warning::Concall refresh incomplete; see concall-refresh-report.json', flush=True)
     return int(bool(report['errors']))

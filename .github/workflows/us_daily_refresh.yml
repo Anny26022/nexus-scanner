@@ -15,6 +15,9 @@ permissions:
 # Its own queue: the US release never touches India's pointer, so it may run beside the India refresh.
 concurrency:
   group: us-daily-refresh
+  # queue: max keeps up to 100 waiting runs, not one: the default cancels an older waiting run when a newer one arrives,
+  # and the nexus-gh-cron Worker never retries a scheduled run it finds cancelled.
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -46,8 +49,10 @@ jobs:
 
       - name: Verify US pipeline code
         run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
           cd "DO NOT DELETE EDL PIPELINE"
-          PYTHONPATH=src:. python -m unittest tests.test_us_market tests.test_us_history tests.test_us_tradingview tests.test_us_statement_history tests.test_us_news tests.test_us_earnings tests.test_us_filings -v
+          # Every US module (test_us_*.py), so a new one is never left out.
+          PYTHONPATH=src:. python -m unittest discover -s tests -p 'test_us_*.py' -v
           python -m unittest discover -s ../frontend -p 'test_publish_us.py' -v
 
       - name: Install R2 uploader
@@ -64,7 +69,27 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python tools/us_state.py pull
 
-      # Earnings Pulse's US archive, which the India refresh publishes, copied from R2 for the build's earnings dates.
+      # The US earnings calendar is refreshed here, with the US build, rather than by India's refresh: it then runs on
+      # every US session (not NSE days) and after New York's results. Merged into the live index, which is pulled first
+      # (a missing one stops this step rather than starting from empty); optional, as the build falls back to the
+      # stored calendar and TradingView's dates.
+      - name: Refresh the Earnings Pulse US calendar
+        continue-on-error: true
+        timeout-minutes: 15
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: |
+          python frontend/site_data.py pull-pointer results/us_index.json
+          status=0
+          python frontend/earningspulse_history.py --markets US || status=$?
+          python frontend/site_data.py push-pointer results/us_index.json
+          exit "$status"
+
+      # Earnings Pulse's US archive, as the step above left it in R2, copied for the build's earnings dates.
       - name: Copy the Earnings Pulse US archive from R2
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
@@ -92,16 +117,20 @@ jobs:
           exit "$status"
 
       # Pushed before publication too: a run that times out or is cancelled during the R2 upload ends before any later
-      # step, and would otherwise lose every history this run fetched. The current R2 copy moves to previous/ first.
+      # step, and would otherwise lose every history this run fetched. A run whose build did not pass its release checks
+      # (a rerun of the same session that passes them counts as good) pushes --unverified, so previous/ keeps the last
+      # good state however many bad runs follow (tools/us_state.py).
       - name: Push US state to R2
         if: always() && steps.build.outcome != 'skipped'
         env:
+          BUILD_GOOD: ${{ steps.build.outcome == 'success' && steps.build.outputs.ready == 'true' }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           R2_BUCKET: nexus-screener-chart-data
-        run: python tools/us_state.py push
+        run: |
+          if [ "$BUILD_GOOD" = "true" ]; then python tools/us_state.py push; else python tools/us_state.py push --unverified; fi
 
       - name: Fetch US ETF snapshot
         if: steps.build.outputs.ready == 'true'
@@ -123,7 +152,8 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python frontend/publish_us.py
 
-      # The publish step advances the rotation ledger; only that file is pushed again.
+      # The publish step advances the rotation ledger; only that file is pushed again, leaving previous/ as the first
+      # push of this run set it.
       - name: Push the rotation ledger to R2
         if: always() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure')
         env:
@@ -132,4 +162,4 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           R2_BUCKET: nexus-screener-chart-data
-        run: python tools/us_state.py push rotation_membership_ledger.json.gz
+        run: python tools/us_state.py push --keep-previous rotation_membership_ledger.json.gz

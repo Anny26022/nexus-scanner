@@ -168,22 +168,22 @@ def _finite_number(value):
         return None
 
 
-def _package_outputs(actions, from_date, to_date, generated_at=None, raw_count=None):
+def _package_outputs(actions, from_date, to_date, generated_at=None, raw_count=None, source=API_URL):
     generated_at = generated_at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     counts = {category: sum(category in action["categories"] for action in actions)
               for category, _ in CATEGORY_RULES}
     runtime = [action for action in actions if action["adjustment"]["mode"] != "context-only"]
     full = {
         "version": 1,
-        "source": API_URL,
+        "source": source,
         "generated_at": generated_at,
         "range": {"from": from_date, "to": to_date},
-        "counts": {"raw_nse_rows": len(actions) if raw_count is None else raw_count, "retained_actions": len(actions), "categories": counts},
+        "counts": {"raw_nse_rows": raw_count, "retained_actions": len(actions), "categories": counts},
         "actions": actions,
     }
     adjustments = {
         "version": 1,
-        "source": API_URL,
+        "source": source,
         "revision": sha256(json_bytes(runtime)).hexdigest(),
         "generated_at": generated_at,
         "range": full["range"],
@@ -219,44 +219,58 @@ def _scanx_subject(row):
 def _merge_scanx_corporate_actions(from_date, to_date):
     with gzip.open(resource_path("nse_corporate_actions.json.gz"), "rt", encoding="utf-8") as handle:
         cached = json.load(handle)
-    actions = list(cached.get("actions") or [])
-    seen = {(a.get("symbol"), a.get("exDate"), tuple(a.get("categories") or ())) for a in actions}
+    actions = [
+        a for a in (cached.get("actions") or [])
+        if isinstance(a, dict) and from_date <= str(a.get("exDate") or "") <= to_date
+    ]
+    seen = {a.get("id") or stable_id(a) for a in actions}
     scan_from = max(from_date, (date.today() - timedelta(days=30)).isoformat())
-    res = requests.post(
-        SCANX_CORP_ACTION_URL,
-        json={"data": {"from_date": scan_from, "to_date": to_date}},
-        headers={"User-Agent": USER_AGENT, "Origin": "https://scanx.dhan.co", "Referer": "https://scanx.dhan.co/"},
-        timeout=30,
-    )
-    res.raise_for_status()
     added = 0
-    for row in res.json().get("data") or []:
-        if str(row.get("exch") or "").strip().upper() != "NSE":
-            continue
-        symbol = str(row.get("sym") or "").strip().upper()
-        ex_date = str(row.get("ex_date") or "")[:10]
-        subject = _scanx_subject(row)
-        categories = categories_for(subject)
-        if not symbol or len(ex_date) != 10 or not categories or (symbol, ex_date, tuple(categories)) in seen:
-            continue
-        rec_date = str(row.get("rec_date") or "")[:10]
-        action = {
-            "symbol": symbol,
-            "company": str(row.get("disp") or "").strip(),
-            "isin": str(row.get("isin") or "").strip().upper(),
-            "series": "EQ",
-            "categories": categories,
-            "subject": subject,
-            "exDate": ex_date,
-            "recordDate": rec_date if len(rec_date) == 10 else None,
-            "faceValue": None,
-            "adjustment": adjustment_for(subject, categories),
-        }
-        actions.append({"id": stable_id(action), **action})
-        seen.add((symbol, ex_date, tuple(categories)))
-        added += 1
+    if scan_from <= to_date:
+        res = requests.post(
+            SCANX_CORP_ACTION_URL,
+            json={"data": {"from_date": scan_from, "to_date": to_date}},
+            headers={"User-Agent": USER_AGENT, "Origin": "https://scanx.dhan.co", "Referer": "https://scanx.dhan.co/"},
+            timeout=30,
+        )
+        res.raise_for_status()
+        for row in res.json().get("data") or []:
+            if str(row.get("exch") or "").strip().upper() != "NSE":
+                continue
+            symbol = str(row.get("sym") or "").strip().upper()
+            ex_date = str(row.get("ex_date") or "")[:10]
+            subject = _scanx_subject(row)
+            categories = categories_for(subject)
+            if not symbol or len(ex_date) != 10 or not (from_date <= ex_date <= to_date) or not categories:
+                continue
+            rec_date = str(row.get("rec_date") or "")[:10]
+            action = {
+                "symbol": symbol,
+                "company": str(row.get("disp") or "").strip(),
+                "isin": str(row.get("isin") or "").strip().upper(),
+                "series": "EQ",
+                "categories": categories,
+                "subject": subject,
+                "exDate": ex_date,
+                "recordDate": rec_date if len(rec_date) == 10 else None,
+                "faceValue": None,
+                "adjustment": adjustment_for(subject, categories),
+            }
+            action_id = stable_id(action)
+            if action_id in seen:
+                continue
+            actions.append({"id": action_id, **action})
+            seen.add(action_id)
+            added += 1
     actions.sort(key=lambda a: (a["exDate"], a["symbol"], a["id"]))
-    full, adjustments = _package_outputs(actions, from_date, to_date)
+    full, adjustments = _package_outputs(
+        actions,
+        from_date,
+        to_date,
+        generated_at=cached.get("generated_at"),
+        raw_count=(cached.get("counts") or {}).get("raw_nse_rows"),
+        source=f"{API_URL} + {SCANX_CORP_ACTION_URL}",
+    )
     print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(actions)}, runtime={len(adjustments['actions'])}).")
     return full, adjustments
 
@@ -271,8 +285,14 @@ def _fetch_nexusjournal_corporate_actions(from_date, to_date):
     ]
     if not actions:
         raise ValueError("nexusjournal.co.in corporate-actions response had no actions in range")
-    generated_at = payload.get("generated_at") or payload.get("generatedAt")
-    return _package_outputs(actions, from_date, to_date, generated_at=generated_at, raw_count=len(actions))
+    return _package_outputs(
+        actions,
+        from_date,
+        to_date,
+        generated_at=payload.get("generated_at") or payload.get("generatedAt"),
+        raw_count=(payload.get("counts") or {}).get("raw_nse_rows"),
+        source=payload.get("source") or NEXUSJOURNAL_CORP_ACTION_URL,
+    )
 
 
 def main():

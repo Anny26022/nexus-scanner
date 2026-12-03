@@ -88,17 +88,34 @@ jobs:
           R2_BUCKET: nexus-screener-chart-data
         run: python frontend/earningspulse_history.py --markets IN
 
+      - name: Restore refresh history
+        continue-on-error: true
+        uses: ./.github/actions/restore-refresh-history
+
       - name: Fetch refresh inputs
+        id: fetch
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
           NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY: ${{ secrets.NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY }}
           SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
         run: |
+          if [ "${{ inputs.mode }}" != "weekly" ] && ! reason=$(cd "DO NOT DELETE EDL PIPELINE" && python -c 'import os, import_eod2_ohlcv as e; e.resolve_eod2_data_dir(os.environ["EDL_EOD2_DATA_DIR"])' 2>&1); then
+            echo "::warning::No usable EOD2 checkout (${reason##*$'\n'}); the EOD2 overlay is skipped this run."
+            unset EDL_EOD2_DATA_DIR
+          fi
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase fetch --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
 
+      - name: Save history after fetch
+        if: always() && (steps.fetch.outcome == 'success' || steps.fetch.outcome == 'failure')
+        continue-on-error: true
+        uses: ./.github/actions/save-refresh-history
+        with:
+          phase: fetch
+
       - name: Build and publish validated data
+        id: build
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
@@ -110,21 +127,78 @@ jobs:
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           R2_BUCKET: nexus-screener-chart-data
         run: |
+          if [ "${{ inputs.mode }}" != "weekly" ] && ! reason=$(cd "DO NOT DELETE EDL PIPELINE" && python -c 'import os, import_eod2_ohlcv as e; e.resolve_eod2_data_dir(os.environ["EDL_EOD2_DATA_DIR"])' 2>&1); then
+            unset EDL_EOD2_DATA_DIR
+          fi
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase build --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
 
-      - name: Push state and publish indexes to R2
+      - name: Save history after build
+        if: always() && steps.fetch.outcome == 'success' && steps.build.outcome == 'success'
+        continue-on-error: true
+        uses: ./.github/actions/save-refresh-history
+        with:
+          phase: build
+
+      - name: Push pipeline state to R2
+        id: state_push
+        continue-on-error: true
         env:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
           R2_BUCKET: nexus-screener-chart-data
+        run: python tools/pipeline_state.py push
+
+      - name: Refresh Tijori company overviews
+        if: inputs.mode == 'weekly'
+        continue-on-error: true
+        timeout-minutes: 60
         run: |
-          python tools/pipeline_state.py push
-          python frontend/site_data.py push-indexes
+          python3 tools/export_tijori_overviews.py \
+            --output reference/tijori \
+            --sitemap reference/tijori/sitemap.xml \
+            --refresh --retry-unmapped
+
+      - name: Refresh Dhan group membership
+        if: inputs.mode == 'weekly'
+        continue-on-error: true
+        timeout-minutes: 10
+        run: python3 "DO NOT DELETE EDL PIPELINE/sync_dhan_group_stocks.py"
+
+      - name: Fetch and publish Earnings Pulse Heatmap
+        continue-on-error: true
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: python frontend/earningspulse_heatmap.py
+
+      - name: Refresh concall summaries
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: python frontend/concall_history.py ${{ inputs.mode == 'weekly' && '--full' || '' }}
+
+      - name: Publish site indexes to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: python frontend/site_data.py push-indexes
 
       - name: Commit and Push Results
+        if: steps.state_push.outcome == 'success'
         uses: ./.github/actions/commit-refresh-outputs
         with:
           weekly: ${{ inputs.mode == 'weekly' && 'true' || 'false' }}

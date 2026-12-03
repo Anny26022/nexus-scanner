@@ -147,6 +147,8 @@ jobs:
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
+          NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY: ${{ secrets.NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY }}
+          SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
         run: |
           # The EOD2 overlay is optional here (the weekly run requires it): without a usable checkout the import skips.
           if ! reason=$(cd "DO NOT DELETE EDL PIPELINE" && python -c 'import os, import_eod2_ohlcv as e; e.resolve_eod2_data_dir(os.environ["EDL_EOD2_DATA_DIR"])' 2>&1); then

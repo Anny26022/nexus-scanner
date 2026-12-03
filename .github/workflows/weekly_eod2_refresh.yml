@@ -147,6 +147,8 @@ jobs:
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
+          NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY: ${{ secrets.NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY }}
+          SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
         run: |
           cd "DO NOT DELETE EDL PIPELINE"
           python run_full_pipeline.py --phase fetch --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"

@@ -103,10 +103,14 @@ def stable_id(action):
     return sha256("|".join((action["symbol"], action.get("isin", ""), action["exDate"], action["subject"])).encode()).hexdigest()[:20]
 
 
-def fetch_nse_actions(from_date, to_date, session=None):
+def _scraper_api_key():
+    return (os.getenv("NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY") or os.getenv("SCRAPER_API_KEY") or "").strip()
+
+
+def fetch_nse_actions(from_date, to_date, session=None, proxy_key=None):
     session = session or requests.Session()
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json, text/plain, */*", "Referer": PAGE_URL}
-    proxy_key = os.getenv("NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY", "").strip()
+    proxy_key = _scraper_api_key() if proxy_key is None else proxy_key.strip()
 
     def request_url(url, params=None):
         if not proxy_key:
@@ -281,7 +285,7 @@ def main():
             return True
     else:
         try:
-            rows = fetch_nse_actions(from_date, to_date)
+            rows = fetch_nse_actions(from_date, to_date, proxy_key="")
         except requests.RequestException as exc:
             print(f"NSE corporate-actions fetch failed ({exc}); trying ScanX corporate_action fallback")
             try:
@@ -290,11 +294,22 @@ def main():
                 save_json("nse_corporate_action_adjustments.json", adjustments)
                 return True
             except Exception as scanx_exc:
-                print(f"ScanX corporate_action fallback failed ({scanx_exc}); preserving cached .json.gz data")
-                for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
-                    with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
-                        save_json(name, json.load(handle))
-                return True
+                proxy_key = _scraper_api_key()
+                if proxy_key:
+                    try:
+                        print(f"ScanX fallback failed ({scanx_exc}); trying ScraperAPI fallback")
+                        rows = fetch_nse_actions(from_date, to_date, proxy_key=proxy_key)
+                    except Exception as proxy_exc:
+                        print(f"ScraperAPI fallback failed ({proxy_exc}); preserving cached .json.gz data")
+                        rows = None
+                else:
+                    print(f"ScanX fallback failed ({scanx_exc}); preserving cached .json.gz data")
+                    rows = None
+                if rows is None:
+                    for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
+                        with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
+                            save_json(name, json.load(handle))
+                    return True
     if not isinstance(rows, list) or not rows:
         raise ValueError("NSE corporate-actions source was empty; preserving published data")
     full, adjustments = build_outputs(rows, from_date, to_date)

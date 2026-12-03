@@ -9,7 +9,7 @@ from io import StringIO
 
 import requests
 
-from nse_delivery import HISTORICAL_FILE_URL, NSE_HEADERS
+from nse_delivery import HISTORICAL_FILE_URL, _clean_archive_session
 from pipeline_utils import resource_path, save_json
 
 
@@ -20,8 +20,7 @@ PAGE_URL = "https://www.nseindia.com/market-data/sme-market"
 
 
 def _merge_archive_bhavcopy(by_symbol: dict[str, dict]) -> None:
-    archive_session = requests.Session()
-    archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
+    archive_session = _clean_archive_session()
     today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     for offset in range(8):
         day = today_ist - timedelta(days=offset)

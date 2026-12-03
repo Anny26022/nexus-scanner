@@ -216,7 +216,7 @@ def _scanx_subject(row):
     return " ".join(str(row.get("remarks") or row.get("desc") or act).split())
 
 
-def _merge_scanx_corporate_actions(from_date, to_date):
+def _merge_cached_actions(from_date, to_date, incoming_actions, source, generated_at=None, raw_count=None):
     with gzip.open(resource_path("nse_corporate_actions.json.gz"), "rt", encoding="utf-8") as handle:
         cached = json.load(handle)
     actions = [
@@ -224,8 +224,34 @@ def _merge_scanx_corporate_actions(from_date, to_date):
         if isinstance(a, dict) and from_date <= str(a.get("exDate") or "") <= to_date
     ]
     seen = {a.get("id") or stable_id(a) for a in actions}
-    scan_from = max(from_date, (date.today() - timedelta(days=30)).isoformat())
     added = 0
+    for item in incoming_actions:
+        if not isinstance(item, dict):
+            continue
+        ex_date = str(item.get("exDate") or "")
+        if not (from_date <= ex_date <= to_date):
+            continue
+        action_id = item.get("id") or stable_id(item)
+        if action_id in seen:
+            continue
+        actions.append(item if "id" in item else {"id": action_id, **item})
+        seen.add(action_id)
+        added += 1
+    actions.sort(key=lambda a: (a["exDate"], a["symbol"], a["id"]))
+    full, adjustments = _package_outputs(
+        actions,
+        from_date,
+        to_date,
+        generated_at=generated_at or cached.get("generated_at"),
+        raw_count=raw_count if raw_count is not None else (cached.get("counts") or {}).get("raw_nse_rows"),
+        source=source,
+    )
+    return full, adjustments, added
+
+
+def _merge_scanx_corporate_actions(from_date, to_date):
+    scan_from = max(from_date, (date.today() - timedelta(days=30)).isoformat())
+    incoming = []
     if scan_from <= to_date:
         res = requests.post(
             SCANX_CORP_ACTION_URL,
@@ -241,10 +267,10 @@ def _merge_scanx_corporate_actions(from_date, to_date):
             ex_date = str(row.get("ex_date") or "")[:10]
             subject = _scanx_subject(row)
             categories = categories_for(subject)
-            if not symbol or len(ex_date) != 10 or not (from_date <= ex_date <= to_date) or not categories:
+            if not symbol or len(ex_date) != 10 or not categories:
                 continue
             rec_date = str(row.get("rec_date") or "")[:10]
-            action = {
+            incoming.append({
                 "symbol": symbol,
                 "company": str(row.get("disp") or "").strip(),
                 "isin": str(row.get("isin") or "").strip().upper(),
@@ -255,23 +281,11 @@ def _merge_scanx_corporate_actions(from_date, to_date):
                 "recordDate": rec_date if len(rec_date) == 10 else None,
                 "faceValue": None,
                 "adjustment": adjustment_for(subject, categories),
-            }
-            action_id = stable_id(action)
-            if action_id in seen:
-                continue
-            actions.append({"id": action_id, **action})
-            seen.add(action_id)
-            added += 1
-    actions.sort(key=lambda a: (a["exDate"], a["symbol"], a["id"]))
-    full, adjustments = _package_outputs(
-        actions,
-        from_date,
-        to_date,
-        generated_at=cached.get("generated_at"),
-        raw_count=(cached.get("counts") or {}).get("raw_nse_rows"),
-        source=f"{API_URL} + {SCANX_CORP_ACTION_URL}",
+            })
+    full, adjustments, added = _merge_cached_actions(
+        from_date, to_date, incoming, source=f"{API_URL} + {SCANX_CORP_ACTION_URL}"
     )
-    print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(actions)}, runtime={len(adjustments['actions'])}).")
+    print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(full['actions'])}, runtime={len(adjustments['actions'])}).")
     return full, adjustments
 
 
@@ -279,20 +293,22 @@ def _fetch_nexusjournal_corporate_actions(from_date, to_date):
     res = requests.get(NEXUSJOURNAL_CORP_ACTION_URL, headers={"User-Agent": USER_AGENT}, timeout=30)
     res.raise_for_status()
     payload = res.json()
-    actions = [
+    incoming = [
         a for a in (payload.get("actions") or [])
         if isinstance(a, dict) and from_date <= str(a.get("exDate") or "") <= to_date
     ]
-    if not actions:
+    if not incoming:
         raise ValueError("nexusjournal.co.in corporate-actions response had no actions in range")
-    return _package_outputs(
-        actions,
+    full, adjustments, added = _merge_cached_actions(
         from_date,
         to_date,
+        incoming,
+        source=payload.get("source") or NEXUSJOURNAL_CORP_ACTION_URL,
         generated_at=payload.get("generated_at") or payload.get("generatedAt"),
         raw_count=(payload.get("counts") or {}).get("raw_nse_rows"),
-        source=payload.get("source") or NEXUSJOURNAL_CORP_ACTION_URL,
     )
+    print(f"Merged {added} NSE actions from nexusjournal.co.in fallback (total={len(full['actions'])}, runtime={len(adjustments['actions'])}).")
+    return full, adjustments
 
 
 def main():
@@ -311,13 +327,18 @@ def main():
             return True
     else:
         try:
-            rows = fetch_nse_actions(from_date, to_date)
-        except requests.RequestException as exc:
+            rows = fetch_nse_actions(from_date, to_date, proxy_key="")
+            if not isinstance(rows, list) or not rows:
+                raise ValueError("NSE corporate-actions primary response was empty")
+        except (requests.RequestException, ValueError) as exc:
             print(f"NSE corporate-actions fetch failed ({exc}); trying ScanX corporate_action fallback")
-            for label, loader in (
+            fallbacks = [
                 ("ScanX", lambda: _merge_scanx_corporate_actions(from_date, to_date)),
                 ("nexusjournal.co.in", lambda: _fetch_nexusjournal_corporate_actions(from_date, to_date)),
-            ):
+            ]
+            if _scraper_api_key():
+                fallbacks.append(("ScraperAPI", lambda: build_outputs(fetch_nse_actions(from_date, to_date), from_date, to_date)))
+            for label, loader in fallbacks:
                 try:
                     full, adjustments = loader()
                     save_json("nse_corporate_actions.json", full)

@@ -182,7 +182,7 @@ def fetch_delivery_history_by_date(from_date: str, to_date: str, session: reques
 def fetch_delivery_file_for_date(session_date: date, session: requests.Session) -> list[dict] | None:
     """Fetch one dated bulk file; ``None`` means NSE did not publish one."""
     url = HISTORICAL_FILE_URL.format(date=session_date.strftime("%d%m%Y"))
-    response = session.get(url, timeout=60)
+    response = _clean_archive_session(session).get(url, timeout=60)
     if response.status_code == 404:
         return None
     response.raise_for_status()

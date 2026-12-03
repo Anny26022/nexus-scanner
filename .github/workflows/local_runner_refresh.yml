@@ -51,6 +51,18 @@ jobs:
             pip install -r tools/requirements-tijori.txt
           fi
 
+      - name: Verify Pipeline Code
+        run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
+          cd "DO NOT DELETE EDL PIPELINE"
+          python -m unittest discover -s tests -v
+          python -m compileall -q .
+
+      - name: Verify scanner publication
+        run: |
+          source "$GITHUB_WORKSPACE/tools/quiet_test_annotations.sh"
+          python -m unittest discover -s frontend -p 'test_*.py' -v
+
       - name: Ensure rclone is installed
         run: command -v rclone >/dev/null 2>&1 || brew install rclone
 
@@ -203,3 +215,24 @@ jobs:
         with:
           weekly: ${{ inputs.mode == 'weekly' && 'true' || 'false' }}
           commit-message: ${{ inputs.mode == 'weekly' && 'Automated weekly adjusted OHLCV refresh' || 'Automated Daily Data Refresh' }}
+
+      - name: Fail the run when the pipeline state push failed
+        if: steps.state_push.outcome == 'failure'
+        run: |
+          echo "::error::Pipeline state was not pushed to R2, so nothing was committed; the next run starts from the last pushed state."
+          exit 1
+
+      - name: Upload Refresh Diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-diagnostics
+          if-no-files-found: ignore
+          path: |
+            frontend/earningspulse-refresh-report.json
+            frontend/concall-refresh-report.json
+            DO NOT DELETE EDL PIPELINE/pipeline_report.json
+            DO NOT DELETE EDL PIPELINE/pipeline_failure_report.json
+            DO NOT DELETE EDL PIPELINE/price_validation_report.json
+            DO NOT DELETE EDL PIPELINE/data_quality.json
+            DO NOT DELETE EDL PIPELINE/data_quality_failure.json

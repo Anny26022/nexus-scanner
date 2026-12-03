@@ -311,6 +311,13 @@ def _fetch_nexusjournal_corporate_actions(from_date, to_date):
     return full, adjustments
 
 
+def _fetch_and_build(from_date, to_date, proxy_key=None):
+    rows = fetch_nse_actions(from_date, to_date, proxy_key=proxy_key)
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("NSE corporate-actions response was empty")
+    return build_outputs(rows, from_date, to_date)
+
+
 def main():
     from_date = os.getenv("NSE_CORPORATE_ACTIONS_FROM", DEFAULT_FROM)
     to_date = os.getenv("NSE_CORPORATE_ACTIONS_TO", (date.today() + timedelta(days=365)).isoformat())
@@ -325,11 +332,12 @@ def main():
             runtime.update({"revision": sha256(json_bytes(runtime_actions)).hexdigest(), "actions": runtime_actions})
             save_json("nse_corporate_action_adjustments.json", runtime)
             return True
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("NSE corporate-actions source was empty; preserving published data")
+        full, adjustments = build_outputs(rows, from_date, to_date)
     else:
         try:
-            rows = fetch_nse_actions(from_date, to_date, proxy_key="")
-            if not isinstance(rows, list) or not rows:
-                raise ValueError("NSE corporate-actions primary response was empty")
+            full, adjustments = _fetch_and_build(from_date, to_date, proxy_key="")
         except (requests.RequestException, ValueError) as exc:
             print(f"NSE corporate-actions fetch failed ({exc}); trying ScanX corporate_action fallback")
             fallbacks = [
@@ -337,7 +345,7 @@ def main():
                 ("nexusjournal.co.in", lambda: _fetch_nexusjournal_corporate_actions(from_date, to_date)),
             ]
             if _scraper_api_key():
-                fallbacks.append(("ScraperAPI", lambda: build_outputs(fetch_nse_actions(from_date, to_date), from_date, to_date)))
+                fallbacks.append(("ScraperAPI", lambda: _fetch_and_build(from_date, to_date)))
             for label, loader in fallbacks:
                 try:
                     full, adjustments = loader()
@@ -351,9 +359,6 @@ def main():
                 with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
                     save_json(name, json.load(handle))
             return True
-    if not isinstance(rows, list) or not rows:
-        raise ValueError("NSE corporate-actions source was empty; preserving published data")
-    full, adjustments = build_outputs(rows, from_date, to_date)
     save_json("nse_corporate_actions.json", full)
     save_json("nse_corporate_action_adjustments.json", adjustments)
     print(f"Saved {len(full['actions'])} official NSE corporate actions; {len(adjustments['actions'])} runtime actions.")

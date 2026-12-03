@@ -19,13 +19,15 @@ API_URL = "https://www.nseindia.com/api/NextApi/apiClient/marketWatchApi?functio
 PAGE_URL = "https://www.nseindia.com/market-data/sme-market"
 
 
-def _merge_archive_bhavcopy(session: requests.Session, by_symbol: dict[str, dict]) -> None:
+def _merge_archive_bhavcopy(by_symbol: dict[str, dict]) -> None:
+    archive_session = requests.Session()
+    archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
     today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
     for offset in range(8):
         day = today_ist - timedelta(days=offset)
         if day.weekday() >= 5:
             continue
-        res = session.get(HISTORICAL_FILE_URL.format(date=day.strftime("%d%m%Y")), headers=NSE_HEADERS, timeout=60)
+        res = archive_session.get(HISTORICAL_FILE_URL.format(date=day.strftime("%d%m%Y")), timeout=60)
         if res.status_code == 404:
             continue
         res.raise_for_status()
@@ -68,7 +70,7 @@ def fetch_sme_data():
         if not by_symbol:
             raise ValueError(f"Cached {CACHE_FILE} is empty or invalid")
         try:
-            _merge_archive_bhavcopy(session, by_symbol)
+            _merge_archive_bhavcopy(by_symbol)
         except requests.RequestException as archive_exc:
             print(f"Archive bhavcopy merge skipped ({archive_exc}); using cached {CACHE_FILE}")
         cleaned = list(by_symbol.values())

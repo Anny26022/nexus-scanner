@@ -97,6 +97,7 @@ def latest_delivery_file(report_payload: dict) -> dict:
 
 def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Download one official file for both daily OHLCV and delivery data."""
+    own_session = session is None
     session = session or requests.Session()
     session.headers.update(NSE_HEADERS)
     url = file_name = as_of_date = response = None
@@ -110,6 +111,10 @@ def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple
         response = session.get(url, timeout=60)
         response.raise_for_status()
     except requests.RequestException:
+        archive_session = requests.Session() if own_session else session
+        archive_session.cookies.clear()
+        archive_session.headers.pop("Referer", None)
+        archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
         today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
         for offset in range(8):
             candidate = today_ist - timedelta(days=offset)
@@ -117,7 +122,7 @@ def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple
                 continue
             file_name = f"sec_bhavdata_full_{candidate.strftime('%d%m%Y')}.csv"
             url = HISTORICAL_FILE_URL.format(date=candidate.strftime("%d%m%Y"))
-            res = session.get(url, timeout=60)
+            res = archive_session.get(url, timeout=60)
             if res.status_code == 404:
                 continue
             res.raise_for_status()

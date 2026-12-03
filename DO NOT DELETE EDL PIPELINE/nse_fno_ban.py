@@ -54,6 +54,7 @@ def parse_symbols(text):
 
 
 def fetch_latest_fno_ban(session=None):
+    own_session = session is None
     session = session or requests.Session()
     session.headers.update(NSE_HEADERS)
     published_on = None
@@ -64,10 +65,15 @@ def fetch_latest_fno_ban(session=None):
         file_name = descriptor["fileActlName"]
         url = urljoin(descriptor["filePath"].rstrip("/") + "/", file_name)
         published_on = _date(descriptor["tradingDate"])
+        response = session.get(url, timeout=30)
     except requests.RequestException:
+        archive_session = requests.Session() if own_session else session
+        archive_session.cookies.clear()
+        archive_session.headers.pop("Referer", None)
+        archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
         file_name = "fo_secban.csv"
         url = NSE_ARCHIVE_FO_BAN_URL
-    response = session.get(url, timeout=30)
+        response = archive_session.get(url, timeout=30)
     response.raise_for_status()
     trade_date, symbols = parse_report(response.content.decode("utf-8-sig"))
     return {

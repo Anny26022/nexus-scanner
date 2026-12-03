@@ -8,6 +8,13 @@ on:
         description: Rebuild the filing archives (the weekly run always does)
         type: boolean
         default: false
+      runner:
+        description: Runner label (ubuntu-latest or self-hosted)
+        type: choice
+        options:
+          - ubuntu-latest
+          - self-hosted
+        default: ubuntu-latest
 
 permissions:
   contents: write
@@ -21,7 +28,7 @@ concurrency:
 
 jobs:
   refresh-data:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
 
     steps:
       - name: Checkout Repository
@@ -90,7 +97,14 @@ jobs:
           python -m unittest discover -s frontend -p 'test_*.py' -v
 
       - name: Install R2 uploader
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+        run: |
+          if command -v rclone >/dev/null 2>&1; then
+            exit 0
+          elif [ "${{ runner.os }}" = "macOS" ]; then
+            brew install rclone
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq rclone
+          fi
 
       # Carried-over pipeline files live in private R2 storage, not Git (tools/pipeline_state.py).
       - name: Pull pipeline state from R2

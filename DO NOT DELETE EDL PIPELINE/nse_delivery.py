@@ -95,6 +95,14 @@ def latest_delivery_file(report_payload: dict) -> dict:
     return max(candidates, key=lambda item: parse_nse_date(item["tradingDate"]))
 
 
+def _clean_archive_session(session: requests.Session | None = None) -> requests.Session:
+    archive_session = requests.Session() if session is None else session
+    archive_session.cookies.clear()
+    archive_session.headers.pop("Referer", None)
+    archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
+    return archive_session
+
+
 def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Download one official file for both daily OHLCV and delivery data."""
     own_session = session is None
@@ -111,10 +119,7 @@ def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple
         response = session.get(url, timeout=60)
         response.raise_for_status()
     except requests.RequestException:
-        archive_session = requests.Session() if own_session else session
-        archive_session.cookies.clear()
-        archive_session.headers.pop("Referer", None)
-        archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
+        archive_session = _clean_archive_session(None if own_session else session)
         today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
         for offset in range(8):
             candidate = today_ist - timedelta(days=offset)

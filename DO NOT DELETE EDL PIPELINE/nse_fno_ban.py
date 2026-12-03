@@ -8,7 +8,7 @@ from urllib.parse import urljoin
 
 import requests
 
-from nse_delivery import NSE_HEADERS
+from nse_delivery import NSE_HEADERS, _clean_archive_session
 
 
 NSE_DAILY_FO_REPORTS_URL = "https://www.nseindia.com/api/daily-reports?key=FO"
@@ -67,10 +67,7 @@ def fetch_latest_fno_ban(session=None):
         published_on = _date(descriptor["tradingDate"])
         response = session.get(url, timeout=30)
     except requests.RequestException:
-        archive_session = requests.Session() if own_session else session
-        archive_session.cookies.clear()
-        archive_session.headers.pop("Referer", None)
-        archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
+        archive_session = _clean_archive_session(None if own_session else session)
         file_name = "fo_secban.csv"
         url = NSE_ARCHIVE_FO_BAN_URL
         response = archive_session.get(url, timeout=30)

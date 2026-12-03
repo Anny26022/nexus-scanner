@@ -167,8 +167,7 @@ def _finite_number(value):
         return None
 
 
-def build_outputs(rows, from_date, to_date, generated_at=None):
-    actions = normalize_actions(rows)
+def _package_outputs(actions, from_date, to_date, generated_at=None, raw_count=None):
     generated_at = generated_at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     counts = {category: sum(category in action["categories"] for action in actions)
               for category, _ in CATEGORY_RULES}
@@ -178,7 +177,7 @@ def build_outputs(rows, from_date, to_date, generated_at=None):
         "source": API_URL,
         "generated_at": generated_at,
         "range": {"from": from_date, "to": to_date},
-        "counts": {"raw_nse_rows": len(rows), "retained_actions": len(actions), "categories": counts},
+        "counts": {"raw_nse_rows": len(actions) if raw_count is None else raw_count, "retained_actions": len(actions), "categories": counts},
         "actions": actions,
     }
     adjustments = {
@@ -190,6 +189,10 @@ def build_outputs(rows, from_date, to_date, generated_at=None):
         "actions": runtime,
     }
     return full, adjustments
+
+
+def build_outputs(rows, from_date, to_date, generated_at=None):
+    return _package_outputs(normalize_actions(rows), from_date, to_date, generated_at=generated_at, raw_count=len(rows))
 
 
 def json_bytes(value):
@@ -252,20 +255,8 @@ def _merge_scanx_corporate_actions(from_date, to_date):
         seen.add((symbol, ex_date, tuple(categories)))
         added += 1
     actions.sort(key=lambda a: (a["exDate"], a["symbol"], a["id"]))
-    generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-    counts = {c: sum(c in a["categories"] for a in actions) for c, _ in CATEGORY_RULES}
-    runtime = [a for a in actions if a["adjustment"]["mode"] != "context-only"]
-    full = {
-        "version": 1, "source": API_URL, "generated_at": generated_at,
-        "range": {"from": from_date, "to": to_date},
-        "counts": {"raw_nse_rows": len(actions), "retained_actions": len(actions), "categories": counts},
-        "actions": actions,
-    }
-    adjustments = {
-        "version": 1, "source": API_URL, "revision": sha256(json_bytes(runtime)).hexdigest(),
-        "generated_at": generated_at, "range": full["range"], "actions": runtime,
-    }
-    print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(actions)}, runtime={len(runtime)}).")
+    full, adjustments = _package_outputs(actions, from_date, to_date)
+    print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(actions)}, runtime={len(adjustments['actions'])}).")
     return full, adjustments
 
 

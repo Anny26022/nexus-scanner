@@ -20,6 +20,7 @@ from pipeline_utils import BASE_DIR, load_json, resource_path, save_json
 
 PAGE_URL = "https://www.nseindia.com/companies-listing/corporate-filings-actions?tabIndex=equity"
 API_URL = "https://www.nseindia.com/api/corporates-corporateActions"
+SCANX_CORP_ACTION_URL = "https://ow-static-scanx.dhan.co/staticscanx/corporate_action"
 DEFAULT_FROM = "2018-01-01"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 
@@ -192,6 +193,78 @@ def json_bytes(value):
     return json.dumps(value, separators=(",", ":"), sort_keys=True).encode()
 
 
+def _scanx_subject(row):
+    act = str(row.get("act_type") or "").strip().upper()
+    note = str(row.get("note") or "").strip()
+    if act == "SPLIT" and ":" in note:
+        new_fv, old_fv = [part.strip() for part in note.split(":", 1)]
+        return f"Face Value Split (Sub-Division) - From Rs {old_fv}/- Per Share To Rs {new_fv}/- Per Share"
+    if act == "BONUS" and ":" in note:
+        return f"Bonus {note}"
+    if act == "DIVIDEND" and note and note.upper() != "NA":
+        div_type = str(row.get("div_type") or "").strip()
+        prefix = f"{div_type} " if div_type and div_type.upper() != "NA" else ""
+        return f"{prefix}Dividend - Rs {note} Per Share"
+    return " ".join(str(row.get("remarks") or row.get("desc") or act).split())
+
+
+def _merge_scanx_corporate_actions(from_date, to_date):
+    with gzip.open(resource_path("nse_corporate_actions.json.gz"), "rt", encoding="utf-8") as handle:
+        cached = json.load(handle)
+    actions = list(cached.get("actions") or [])
+    seen = {(a.get("symbol"), a.get("exDate"), tuple(a.get("categories") or ())) for a in actions}
+    scan_from = max(from_date, (date.today() - timedelta(days=30)).isoformat())
+    res = requests.post(
+        SCANX_CORP_ACTION_URL,
+        json={"data": {"from_date": scan_from, "to_date": to_date}},
+        headers={"User-Agent": USER_AGENT, "Origin": "https://scanx.dhan.co", "Referer": "https://scanx.dhan.co/"},
+        timeout=30,
+    )
+    res.raise_for_status()
+    added = 0
+    for row in res.json().get("data") or []:
+        if str(row.get("exch") or "").strip().upper() != "NSE":
+            continue
+        symbol = str(row.get("sym") or "").strip().upper()
+        ex_date = str(row.get("ex_date") or "")[:10]
+        subject = _scanx_subject(row)
+        categories = categories_for(subject)
+        if not symbol or len(ex_date) != 10 or not categories or (symbol, ex_date, tuple(categories)) in seen:
+            continue
+        rec_date = str(row.get("rec_date") or "")[:10]
+        action = {
+            "symbol": symbol,
+            "company": str(row.get("disp") or "").strip(),
+            "isin": str(row.get("isin") or "").strip().upper(),
+            "series": "EQ",
+            "categories": categories,
+            "subject": subject,
+            "exDate": ex_date,
+            "recordDate": rec_date if len(rec_date) == 10 else None,
+            "faceValue": None,
+            "adjustment": adjustment_for(subject, categories),
+        }
+        actions.append({"id": stable_id(action), **action})
+        seen.add((symbol, ex_date, tuple(categories)))
+        added += 1
+    actions.sort(key=lambda a: (a["exDate"], a["symbol"], a["id"]))
+    generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    counts = {c: sum(c in a["categories"] for a in actions) for c, _ in CATEGORY_RULES}
+    runtime = [a for a in actions if a["adjustment"]["mode"] != "context-only"]
+    full = {
+        "version": 1, "source": API_URL, "generated_at": generated_at,
+        "range": {"from": from_date, "to": to_date},
+        "counts": {"raw_nse_rows": len(actions), "retained_actions": len(actions), "categories": counts},
+        "actions": actions,
+    }
+    adjustments = {
+        "version": 1, "source": API_URL, "revision": sha256(json_bytes(runtime)).hexdigest(),
+        "generated_at": generated_at, "range": full["range"], "actions": runtime,
+    }
+    print(f"Merged {added} NSE actions from ScanX corporate_action fallback (total={len(actions)}, runtime={len(runtime)}).")
+    return full, adjustments
+
+
 def main():
     from_date = os.getenv("NSE_CORPORATE_ACTIONS_FROM", DEFAULT_FROM)
     to_date = os.getenv("NSE_CORPORATE_ACTIONS_TO", (date.today() + timedelta(days=365)).isoformat())
@@ -210,11 +283,18 @@ def main():
         try:
             rows = fetch_nse_actions(from_date, to_date)
         except requests.RequestException as exc:
-            print(f"NSE corporate-actions fetch failed ({exc}); preserving cached .json.gz data")
-            for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
-                with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
-                    save_json(name, json.load(handle))
-            return True
+            print(f"NSE corporate-actions fetch failed ({exc}); trying ScanX corporate_action fallback")
+            try:
+                full, adjustments = _merge_scanx_corporate_actions(from_date, to_date)
+                save_json("nse_corporate_actions.json", full)
+                save_json("nse_corporate_action_adjustments.json", adjustments)
+                return True
+            except Exception as scanx_exc:
+                print(f"ScanX corporate_action fallback failed ({scanx_exc}); preserving cached .json.gz data")
+                for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
+                    with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
+                        save_json(name, json.load(handle))
+                return True
     if not isinstance(rows, list) or not rows:
         raise ValueError("NSE corporate-actions source was empty; preserving published data")
     full, adjustments = build_outputs(rows, from_date, to_date)

@@ -21,6 +21,7 @@ from pipeline_utils import BASE_DIR, load_json, resource_path, save_json
 PAGE_URL = "https://www.nseindia.com/companies-listing/corporate-filings-actions?tabIndex=equity"
 API_URL = "https://www.nseindia.com/api/corporates-corporateActions"
 SCANX_CORP_ACTION_URL = "https://ow-static-scanx.dhan.co/staticscanx/corporate_action"
+NEXUSJOURNAL_CORP_ACTION_URL = "https://www.nexusjournal.co.in/data/nse-corporate-actions.json"
 DEFAULT_FROM = "2018-01-01"
 USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"
 
@@ -260,6 +261,20 @@ def _merge_scanx_corporate_actions(from_date, to_date):
     return full, adjustments
 
 
+def _fetch_nexusjournal_corporate_actions(from_date, to_date):
+    res = requests.get(NEXUSJOURNAL_CORP_ACTION_URL, headers={"User-Agent": USER_AGENT}, timeout=30)
+    res.raise_for_status()
+    payload = res.json()
+    actions = [
+        a for a in (payload.get("actions") or [])
+        if isinstance(a, dict) and from_date <= str(a.get("exDate") or "") <= to_date
+    ]
+    if not actions:
+        raise ValueError("nexusjournal.co.in corporate-actions response had no actions in range")
+    generated_at = payload.get("generated_at") or payload.get("generatedAt")
+    return _package_outputs(actions, from_date, to_date, generated_at=generated_at, raw_count=len(actions))
+
+
 def main():
     from_date = os.getenv("NSE_CORPORATE_ACTIONS_FROM", DEFAULT_FROM)
     to_date = os.getenv("NSE_CORPORATE_ACTIONS_TO", (date.today() + timedelta(days=365)).isoformat())
@@ -276,31 +291,25 @@ def main():
             return True
     else:
         try:
-            rows = fetch_nse_actions(from_date, to_date, proxy_key="")
+            rows = fetch_nse_actions(from_date, to_date)
         except requests.RequestException as exc:
             print(f"NSE corporate-actions fetch failed ({exc}); trying ScanX corporate_action fallback")
-            try:
-                full, adjustments = _merge_scanx_corporate_actions(from_date, to_date)
-                save_json("nse_corporate_actions.json", full)
-                save_json("nse_corporate_action_adjustments.json", adjustments)
-                return True
-            except Exception as scanx_exc:
-                proxy_key = _scraper_api_key()
-                if proxy_key:
-                    try:
-                        print(f"ScanX fallback failed ({scanx_exc}); trying ScraperAPI fallback")
-                        rows = fetch_nse_actions(from_date, to_date, proxy_key=proxy_key)
-                    except Exception as proxy_exc:
-                        print(f"ScraperAPI fallback failed ({proxy_exc}); preserving cached .json.gz data")
-                        rows = None
-                else:
-                    print(f"ScanX fallback failed ({scanx_exc}); preserving cached .json.gz data")
-                    rows = None
-                if rows is None:
-                    for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
-                        with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
-                            save_json(name, json.load(handle))
+            for label, loader in (
+                ("ScanX", lambda: _merge_scanx_corporate_actions(from_date, to_date)),
+                ("nexusjournal.co.in", lambda: _fetch_nexusjournal_corporate_actions(from_date, to_date)),
+            ):
+                try:
+                    full, adjustments = loader()
+                    save_json("nse_corporate_actions.json", full)
+                    save_json("nse_corporate_action_adjustments.json", adjustments)
                     return True
+                except Exception as fb_exc:
+                    print(f"{label} fallback failed ({fb_exc})")
+            print("All live fallbacks failed; preserving cached .json.gz data")
+            for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
+                with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
+                    save_json(name, json.load(handle))
+            return True
     if not isinstance(rows, list) or not rows:
         raise ValueError("NSE corporate-actions source was empty; preserving published data")
     full, adjustments = build_outputs(rows, from_date, to_date)

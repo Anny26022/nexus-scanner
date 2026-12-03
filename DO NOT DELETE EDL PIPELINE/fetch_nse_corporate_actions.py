@@ -6,14 +6,16 @@ handled by ``fetch_corporate_actions.py`` because they are a different feed.
 """
 
 from datetime import date, datetime, timedelta
+import gzip
 from hashlib import sha256
+import json
 import os
 import re
 import time
 
 import requests
 
-from pipeline_utils import BASE_DIR, load_json, save_json
+from pipeline_utils import BASE_DIR, load_json, resource_path, save_json
 
 
 PAGE_URL = "https://www.nseindia.com/companies-listing/corporate-filings-actions?tabIndex=equity"
@@ -205,7 +207,14 @@ def main():
             save_json("nse_corporate_action_adjustments.json", runtime)
             return True
     else:
-        rows = fetch_nse_actions(from_date, to_date)
+        try:
+            rows = fetch_nse_actions(from_date, to_date)
+        except requests.RequestException as exc:
+            print(f"NSE corporate-actions fetch failed ({exc}); preserving cached .json.gz data")
+            for name in ("nse_corporate_actions.json", "nse_corporate_action_adjustments.json"):
+                with gzip.open(resource_path(f"{name}.gz"), "rt", encoding="utf-8") as handle:
+                    save_json(name, json.load(handle))
+            return True
     if not isinstance(rows, list) or not rows:
         raise ValueError("NSE corporate-actions source was empty; preserving published data")
     full, adjustments = build_outputs(rows, from_date, to_date)

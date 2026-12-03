@@ -1,0 +1,131 @@
+name: Local Mac Runner Refresh
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Which refresh to run on nexus-scanner-mac
+        type: choice
+        options:
+          - daily
+          - weekly
+        default: daily
+      filing_backups:
+        description: Rebuild filing archives (always true for weekly)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-data-refresh
+  queue: max
+  cancel-in-progress: false
+
+jobs:
+  local-refresh:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, macOS, ARM64]
+    steps:
+      - name: Keep Mac awake during run
+        run: nohup caffeinate -ims -t 7200 >/dev/null 2>&1 &
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+          cache-dependency-path: |
+            DO NOT DELETE EDL PIPELINE/requirements.txt
+            tools/requirements-tijori.txt
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r "DO NOT DELETE EDL PIPELINE/requirements.txt"
+          if [ "${{ inputs.mode }}" = "weekly" ]; then
+            pip install -r tools/requirements-tijori.txt
+          fi
+
+      - name: Ensure rclone is installed
+        run: command -v rclone >/dev/null 2>&1 || brew install rclone
+
+      - name: Update EOD2 adjusted-history data
+        id: eod2-update
+        continue-on-error: ${{ inputs.mode != 'weekly' }}
+        env:
+          EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
+        run: |
+          if [ -d "$EOD2_DATA_DIR/.git" ]; then
+            git -C "$EOD2_DATA_DIR" pull --ff-only origin main
+          else
+            git clone --depth 1 https://github.com/BennyThadikaran/eod2_data.git "$EOD2_DATA_DIR"
+          fi
+
+      - name: Pull pipeline and site state from R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: |
+          python tools/pipeline_state.py pull
+          python frontend/site_data.py pull
+
+      - name: Refresh optional Earnings Pulse history
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: python frontend/earningspulse_history.py --markets IN
+
+      - name: Fetch refresh inputs
+        env:
+          PYTHONUNBUFFERED: '1'
+          EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
+          NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY: ${{ secrets.NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY }}
+          SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
+        run: |
+          cd "DO NOT DELETE EDL PIPELINE"
+          python run_full_pipeline.py --phase fetch --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
+
+      - name: Build and publish validated data
+        env:
+          PYTHONUNBUFFERED: '1'
+          EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
+          EDL_CHART_STORAGE: r2
+          EDL_FILING_BACKUPS: ${{ (inputs.mode == 'weekly' || inputs.filing_backups) && '1' || '0' }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: |
+          cd "DO NOT DELETE EDL PIPELINE"
+          python run_full_pipeline.py --phase build --stage "${{ runner.temp }}/edl-refresh-${{ github.run_id }}-${{ github.run_attempt }}"
+
+      - name: Push state and publish indexes to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_BASE_URL: ${{ vars.R2_PUBLIC_BASE_URL }}
+          R2_BUCKET: nexus-screener-chart-data
+        run: |
+          python tools/pipeline_state.py push
+          python frontend/site_data.py push-indexes
+
+      - name: Commit and Push Results
+        uses: ./.github/actions/commit-refresh-outputs
+        with:
+          weekly: ${{ inputs.mode == 'weekly' && 'true' || 'false' }}
+          commit-message: ${{ inputs.mode == 'weekly' && 'Automated weekly adjusted OHLCV refresh' || 'Automated Daily Data Refresh' }}

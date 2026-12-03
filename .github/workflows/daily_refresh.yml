@@ -8,13 +8,6 @@ on:
         description: Rebuild the filing archives (the weekly run always does)
         type: boolean
         default: false
-      runner:
-        description: Runner label (ubuntu-latest or self-hosted)
-        type: choice
-        options:
-          - ubuntu-latest
-          - self-hosted
-        default: ubuntu-latest
 
 permissions:
   contents: write
@@ -28,7 +21,7 @@ concurrency:
 
 jobs:
   refresh-data:
-    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
@@ -97,14 +90,7 @@ jobs:
           python -m unittest discover -s frontend -p 'test_*.py' -v
 
       - name: Install R2 uploader
-        run: |
-          if command -v rclone >/dev/null 2>&1; then
-            exit 0
-          elif [ "${{ runner.os }}" = "macOS" ]; then
-            brew install rclone
-          else
-            sudo apt-get update -qq && sudo apt-get install -y -qq rclone
-          fi
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq rclone
 
       # Carried-over pipeline files live in private R2 storage, not Git (tools/pipeline_state.py).
       - name: Pull pipeline state from R2
@@ -147,8 +133,6 @@ jobs:
         env:
           PYTHONUNBUFFERED: '1'
           EDL_EOD2_DATA_DIR: ${{ runner.temp }}/eod2_data
-          NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY: ${{ secrets.NSE_CORPORATE_ACTIONS_SCRAPER_API_KEY }}
-          SCRAPER_API_KEY: ${{ secrets.SCRAPER_API_KEY }}
         run: |
           # The EOD2 overlay is optional here (the weekly run requires it): without a usable checkout the import skips.
           if ! reason=$(cd "DO NOT DELETE EDL PIPELINE" && python -c 'import os, import_eod2_ohlcv as e; e.resolve_eod2_data_dir(os.environ["EDL_EOD2_DATA_DIR"])' 2>&1); then
@@ -265,15 +249,3 @@ jobs:
             DO NOT DELETE EDL PIPELINE/price_validation_report.json
             DO NOT DELETE EDL PIPELINE/data_quality.json
             DO NOT DELETE EDL PIPELINE/data_quality_failure.json
-
-  hand-off-to-local-runner:
-    needs: refresh-data
-    if: failure() && github.ref == 'refs/heads/main' && inputs.runner != 'self-hosted'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Queue daily refresh on self-hosted Mac runner
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run daily_refresh.yml --repo "$GITHUB_REPOSITORY" --ref main -f runner=self-hosted -f filing_backups=${{ inputs.filing_backups || false }}

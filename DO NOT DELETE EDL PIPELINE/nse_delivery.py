@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from urllib.parse import urljoin
 
@@ -95,27 +95,62 @@ def latest_delivery_file(report_payload: dict) -> dict:
     return max(candidates, key=lambda item: parse_nse_date(item["tradingDate"]))
 
 
-def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict], list[dict]]:
-    """Download one official file for both daily OHLCV and delivery data."""
-    session = session or requests.Session()
-    session.headers.update(NSE_HEADERS)
-    reports = session.get(NSE_DAILY_REPORTS_URL, timeout=30)
-    reports.raise_for_status()
-    descriptor = latest_delivery_file(reports.json())
-    url = urljoin(descriptor["filePath"].rstrip("/") + "/", descriptor["fileActlName"])
-    response = session.get(url, timeout=60)
-    response.raise_for_status()
-    rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
+def _parse_full_bhavcopy_csv(content: bytes, url: str) -> tuple[list[dict], list[dict]]:
+    rows = list(csv.DictReader(StringIO(content.decode("utf-8-sig"))))
     delivery_records = [item for row in rows if (item := normalize_row(row))]
     ohlcv_records = [item for row in rows if (item := normalize_ohlcv_row(row))]
     if not delivery_records or not ohlcv_records:
         raise RuntimeError(f"NSE full bhavcopy contained no usable records: {url}")
-    return {
-        "source": "NSE daily full bhavcopy and security deliverable data",
-        "file_name": descriptor["fileActlName"],
-        "file_url": url,
-        "as_of_date": parse_nse_date(descriptor["tradingDate"]),
-    }, delivery_records, ohlcv_records
+    return delivery_records, ohlcv_records
+
+
+def _fetch_latest_from_archives(session: requests.Session, max_lookback_days: int = 7) -> tuple[dict, list[dict], list[dict]]:
+    """Fallback to nsearchives.nseindia.com when www.nseindia.com blocks runner IPs."""
+    today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+    for offset in range(max_lookback_days + 1):
+        candidate = today_ist - timedelta(days=offset)
+        if candidate.weekday() >= 5:
+            continue
+        file_name = f"sec_bhavdata_full_{candidate.strftime('%d%m%Y')}.csv"
+        url = HISTORICAL_FILE_URL.format(date=candidate.strftime("%d%m%Y"))
+        response = session.get(url, timeout=60)
+        if response.status_code == 404:
+            continue
+        response.raise_for_status()
+        delivery_records, ohlcv_records = _parse_full_bhavcopy_csv(response.content, url)
+        as_of_date = ohlcv_records[0].get("date") or candidate.isoformat()
+        return {
+            "source": "NSE daily full bhavcopy and security deliverable data",
+            "file_name": file_name,
+            "file_url": url,
+            "as_of_date": as_of_date,
+        }, delivery_records, ohlcv_records
+    raise RuntimeError(
+        f"No NSE full bhavcopy found on nsearchives.nseindia.com within {max_lookback_days} days of {today_ist.isoformat()}"
+    )
+
+
+def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict], list[dict]]:
+    """Download one official file for both daily OHLCV and delivery data."""
+    session = session or requests.Session()
+    session.headers.update(NSE_HEADERS)
+    try:
+        reports = session.get(NSE_DAILY_REPORTS_URL, timeout=30)
+        reports.raise_for_status()
+        descriptor = latest_delivery_file(reports.json())
+        url = urljoin(descriptor["filePath"].rstrip("/") + "/", descriptor["fileActlName"])
+        response = session.get(url, timeout=60)
+        response.raise_for_status()
+        delivery_records, ohlcv_records = _parse_full_bhavcopy_csv(response.content, url)
+        return {
+            "source": "NSE daily full bhavcopy and security deliverable data",
+            "file_name": descriptor["fileActlName"],
+            "file_url": url,
+            "as_of_date": parse_nse_date(descriptor["tradingDate"]),
+        }, delivery_records, ohlcv_records
+    except requests.RequestException as exc:
+        print(f"NSE daily-reports API unavailable ({exc}); falling back to nsearchives.nseindia.com")
+        return _fetch_latest_from_archives(session)
 
 
 def fetch_latest_delivery_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict]]:

@@ -367,6 +367,23 @@ class BuildTests(unittest.TestCase):
         # When TradingView's high is missing, stored deep history high is used as fallback.
         fallback = build.stock_record({'close': 90.0}, {'as_of_date': '2026-11-09', 'history_high': 100.0}, '2026-11-09')
         self.assertEqual((fallback['all_time_high'], round(fallback['percent_from_ath'], 6)), (100.0, 10.0))
+
+    def test_apply_tradingview_prices_replaces_stale_dhan_midday_quote(self):
+        records = [{'symbol': 'AAPL', 'open': 350.0, 'high': 353.0, 'low': 349.0, 'close': 352.288, 'volume': 12_547_247,
+                    'tradingview_bar': {'date': '2026-12-08', 'open': 350.63, 'high': 354.7, 'low': 348.16, 'close': 354.05, 'volume': 38_083_115},
+                    'tradingview_previous_close': 349.46}]
+        build._apply_tradingview_prices(records)
+        self.assertEqual(records[0]['close'], 354.05)
+        self.assertEqual(records[0]['volume'], 38_083_115)
+        self.assertAlmostEqual(records[0]['dollar_volume'], 354.05 * 38_083_115)
+        self.assertAlmostEqual(records[0]['change_percent'], (354.05 - 349.46) / 349.46 * 100)
+
+    def test_build_falls_back_to_tradingview_when_dhan_stops_before_close_and_refuses_if_tv_stale(self):
+        midday = [{**FieldTests.ROW, 'LastTradeTime': '08/12/2026 23:29:58'}]
+        with mock.patch.object(build.dhan, 'fetch_universe', side_effect=[midday, []]), \
+             mock.patch.object(build.tradingview, 'enrich', return_value={'matched': 1, 'current': 0}):
+            with self.assertRaises(build.SnapshotNotReady):
+                build.build(Path('/tmp'), now=utc(2026, 12, 9, 1, 30))
         # When neither source has high, returns (None, None).
         none = build.stock_record({'close': 90.0}, {'as_of_date': '2026-11-09'}, '2026-11-09')
         self.assertEqual((none['all_time_high'], none['percent_from_ath']), (None, None))

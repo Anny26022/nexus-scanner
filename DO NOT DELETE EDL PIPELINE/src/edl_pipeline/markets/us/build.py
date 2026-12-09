@@ -269,13 +269,35 @@ def update_histories(records: list[dict], directory: Path, session: str, *, inte
     return {**counts, 'throttled': stopped.is_set(), 'yahoo_throttled': yahoo_stopped.is_set(), 'yahoo_empty': len(empty)}
 
 
+def _apply_tradingview_prices(records: list[dict]) -> None:
+    """Replace stale Dhan midday snapshot quotes with TradingView's official session bar."""
+    for record in records:
+        bar = record.get('tradingview_bar')
+        if not bar:
+            continue
+        close, volume = bar['close'], bar['volume']
+        prev = record.get('tradingview_previous_close')
+        record.update({'open': bar['open'], 'high': bar['high'], 'low': bar['low'], 'close': close,
+                       'volume': volume, 'dollar_volume': close * volume})
+        if prev and prev > 0:
+            record['previous_close'] = prev
+            record['change_percent'] = (close - prev) / prev * 100
+
+
 def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, workers: int = 8, limit: int | None = None,
           page_budget: float = 1200) -> dict:
     """Write the US root for the last closed session; returns a run report."""
     now = calendar.us_now(now)  # aware (a naive time means New York), as the page cache's times are
     started = time.monotonic()
     stock_rows, etf_rows = dhan.fetch_universe('stock'), dhan.fetch_universe('etf')
-    session = snapshot_session(stock_rows, now)
+    dhan_stale_error: SnapshotNotReady | None = None
+    try:
+        session = snapshot_session(stock_rows, now)
+    except SnapshotNotReady as error:
+        if calendar.is_us_cash_session(now):
+            raise
+        dhan_stale_error = error
+        session = calendar.last_closed_session(now).isoformat()
     rows = [row for row in stock_rows if security_type(row.get('Sym') or '', row.get('DispSym'), row.get('Sector')) in SCREENABLE]
     if limit is not None:
         if limit < 0:
@@ -289,6 +311,12 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
     report['tradingview'] = tradingview.enrich(records, session)
     _progress(started, f"TradingView: {report['tradingview'].get('matched')} matched" +
               (f", error {report['tradingview']['error']}" if report['tradingview'].get('error') else ''))
+    if dhan_stale_error is not None:
+        tv_current = report['tradingview'].get('current') or 0
+        if report['tradingview'].get('error') or (records and tv_current < len(records) * tradingview.MIN_MATCHED_SHARE):
+            raise dhan_stale_error
+        _apply_tradingview_prices(records)
+        _progress(started, f'Dhan snapshot lagged ({dhan_stale_error}); using TradingView {session} close ({tv_current}/{len(records)})')
     # Past report dates and the upcoming calendar (earnings.py); without Earnings Pulse, TradingView's alone.
     pulse = earnings.load_pulse(root)
     report['earnings'] = {**earnings.report_dates(records, pulse), **({'error': pulse['error']} if pulse.get('error') else {})}

@@ -369,14 +369,23 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((fallback['all_time_high'], round(fallback['percent_from_ath'], 6)), (100.0, 10.0))
 
     def test_apply_tradingview_prices_replaces_stale_dhan_midday_quote(self):
-        records = [{'symbol': 'AAPL', 'open': 350.0, 'high': 353.0, 'low': 349.0, 'close': 352.288, 'volume': 12_547_247,
-                    'tradingview_bar': {'date': '2026-12-08', 'open': 350.63, 'high': 354.7, 'low': 348.16, 'close': 354.05, 'volume': 38_083_115},
-                    'tradingview_previous_close': 349.46}]
+        records = [
+            {'symbol': 'AAPL', 'open': 350.0, 'high': 353.0, 'low': 349.0, 'close': 352.288, 'volume': 12_547_247,
+             'all_time_high': 400.0, 'percent_from_ath': 11.928,
+             'tradingview_bar': {'date': '2026-12-08', 'open': 350.63, 'high': 354.7, 'low': 348.16, 'close': 354.05, 'volume': 38_083_115},
+             'tradingview_previous_close': 349.46},
+            {'symbol': 'NOPREV', 'close': 10.0, 'previous_close': 9.0, 'change_percent': 11.1,
+             'tradingview_bar': {'date': '2026-12-08', 'open': 11.0, 'high': 12.0, 'low': 10.5, 'close': 11.5, 'volume': 1000},
+             'tradingview_previous_close': None},
+        ]
         build._apply_tradingview_prices(records)
         self.assertEqual(records[0]['close'], 354.05)
         self.assertEqual(records[0]['volume'], 38_083_115)
         self.assertAlmostEqual(records[0]['dollar_volume'], 354.05 * 38_083_115)
         self.assertAlmostEqual(records[0]['change_percent'], (354.05 - 349.46) / 349.46 * 100)
+        self.assertAlmostEqual(records[0]['percent_from_ath'], (1 - 354.05 / 400.0) * 100)
+        self.assertIsNone(records[1]['previous_close'])
+        self.assertIsNone(records[1]['change_percent'])
 
     def test_build_falls_back_to_tradingview_when_dhan_stops_before_close_and_refuses_if_tv_stale(self):
         midday = [{**FieldTests.ROW, 'LastTradeTime': '08/12/2026 23:29:58'}]

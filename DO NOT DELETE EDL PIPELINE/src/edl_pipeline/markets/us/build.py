@@ -277,11 +277,14 @@ def _apply_tradingview_prices(records: list[dict]) -> None:
             continue
         close, volume = bar['close'], bar['volume']
         prev = record.get('tradingview_previous_close')
-        record.update({'open': bar['open'], 'high': bar['high'], 'low': bar['low'], 'close': close,
-                       'volume': volume, 'dollar_volume': close * volume})
-        if prev and prev > 0:
-            record['previous_close'] = prev
-            record['change_percent'] = (close - prev) / prev * 100
+        record.update({
+            'open': bar['open'], 'high': bar['high'], 'low': bar['low'], 'close': close,
+            'volume': volume, 'dollar_volume': close * volume,
+            'previous_close': prev if prev and prev > 0 else None,
+            'change_percent': (close - prev) / prev * 100 if prev and prev > 0 else None,
+            'percent_from_ath': (1 - close / record['all_time_high']) * 100
+            if record.get('all_time_high') and close else record.get('percent_from_ath'),
+        })
 
 
 def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, workers: int = 8, limit: int | None = None,
@@ -312,11 +315,11 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
     _progress(started, f"TradingView: {report['tradingview'].get('matched')} matched" +
               (f", error {report['tradingview']['error']}" if report['tradingview'].get('error') else ''))
     if dhan_stale_error is not None:
-        tv_current = report['tradingview'].get('current') or 0
-        if report['tradingview'].get('error') or (records and tv_current < len(records) * tradingview.MIN_MATCHED_SHARE):
+        tv_bars = sum(bool(record.get('tradingview_bar')) for record in records)
+        if report['tradingview'].get('error') or (records and tv_bars < len(records) * tradingview.MIN_MATCHED_SHARE):
             raise dhan_stale_error
         _apply_tradingview_prices(records)
-        _progress(started, f'Dhan snapshot lagged ({dhan_stale_error}); using TradingView {session} close ({tv_current}/{len(records)})')
+        _progress(started, f'Dhan snapshot lagged ({dhan_stale_error}); using TradingView {session} close ({tv_bars}/{len(records)} bars)')
     # Past report dates and the upcoming calendar (earnings.py); without Earnings Pulse, TradingView's alone.
     pulse = earnings.load_pulse(root)
     report['earnings'] = {**earnings.report_dates(records, pulse), **({'error': pulse['error']} if pulse.get('error') else {})}

@@ -38,7 +38,6 @@
       "Hardware - Next-Gen & Specialty",
       "Hardware - Personal Computing & Devices",
       "Healthcare - Digital Health, Telemedicine & Remote Care",
-      "Robotics - Service & Consumer Robotics",
       "Smart Home - Automation & Control Systems",
       "Smart Home - Connected Devices & Appliances",
       "Smart Home - Security & Monitoring",
@@ -58,7 +57,6 @@
       "Digital Entertainment",
       "Hardware",
       "Healthcare & Biotech",
-      "Robotics",
       "Smart Home",
       "Software",
       "Virtual & Augmented Reality",
@@ -98,6 +96,7 @@
     "primary_theme": "Aging Population & Longevity",
     "subthemes": [
       "Healthcare - Medical Devices & HealthTech Hardware",
+      "Healthcare - Diagnostics, Biomarkers & Liquid Biopsy",
       "Healthcare - Digital Health, Telemedicine & Remote Care",
       "Longevity - Healthcare & Medical Devices",
       "Longevity - Healthy Aging & Nutrition",
@@ -109,6 +108,15 @@
       "Healthcare & Biotech",
       "Nanotechnology",
       "Wearables"
+    ]
+  },
+  "ACB": {
+    "primary_theme": "Agriculture & FoodTech",
+    "subthemes": [
+      "Agriculture - Controlled Environment Agriculture"
+    ],
+    "themes": [
+      "Agriculture & FoodTech"
     ]
   },
   "ACHR": {
@@ -293,14 +301,11 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Power & Energy Solutions",
-      "Energy Clean - Wind",
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions"
+      "Energy Clean - Wind"
     ],
     "themes": [
       "Artificial Intelligence",
-      "Energy - Renewable",
-      "Environmental Sustainability"
+      "Energy - Renewable"
     ]
   },
   "AEVA": {
@@ -335,11 +340,13 @@
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
       "Agriculture - Precision Agriculture & Farm Automation",
-      "Autonomous - Maritime, Agriculture & Specialized Autonomy"
+      "Autonomous - Maritime, Agriculture & Specialized Autonomy",
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
       "Agriculture & FoodTech",
-      "Autonomous Systems"
+      "Autonomous Systems",
+      "Environmental Sustainability"
     ]
   },
   "AGRO": {
@@ -437,6 +444,15 @@
     ],
     "themes": [
       "FinTech"
+    ]
+  },
+  "ALM": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Rare Earth & Strategic Materials"
+    ],
+    "themes": [
+      "Commodities - Metals"
     ]
   },
   "ALNY": {
@@ -653,7 +669,6 @@
       "Cloud - Security",
       "Cloud - Serverless Computing",
       "Consumer - Apparel & E-Commerce Retail",
-      "Consumer - Farming & Direct Marketplaces",
       "Consumer - Smart Homes & Household Products",
       "Cybersecurity - Cloud Security",
       "Defense - Space Technology & Satellite Services",
@@ -729,6 +744,7 @@
     "subthemes": [
       "AI - Compute & Acceleration",
       "AI - Networking & Systems Optimization",
+      "Cloud - Data Centers",
       "Cloud - Hardware, Networking & OEM",
       "Entertainment - Streaming & Gaming Infrastructure",
       "Hardware - Networking Equipment",
@@ -751,6 +767,18 @@
     ],
     "themes": [
       "Consumer Goods"
+    ]
+  },
+  "ANT": {
+    "primary_theme": "Artificial Intelligence",
+    "subthemes": [
+      "AI - AGI, general intelligence",
+      "AI - Apps, Domain-Specific AI",
+      "AI - Enterprise Productivity & Software Integration",
+      "AI - Foundation Models & Platforms"
+    ],
+    "themes": [
+      "Artificial Intelligence"
     ]
   },
   "AOS": {
@@ -778,6 +806,15 @@
     ],
     "themes": [
       "Energy - Renewable"
+    ]
+  },
+  "APEI": {
+    "primary_theme": "Education Technology",
+    "subthemes": [
+      "Education - Workforce Training"
+    ],
+    "themes": [
+      "Education Technology"
     ]
   },
   "APH": {
@@ -918,6 +955,15 @@
       "Quantum Computing"
     ]
   },
+  "ARXS": {
+    "primary_theme": "Defense & Aerospace",
+    "subthemes": [
+      "Defense - Secure Defense Supply Chains"
+    ],
+    "themes": [
+      "Defense & Aerospace"
+    ]
+  },
   "ASAN": {
     "primary_theme": "Cloud Computing",
     "subthemes": [
@@ -925,6 +971,15 @@
     ],
     "themes": [
       "Cloud Computing"
+    ]
+  },
+  "ASM": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Silver"
+    ],
+    "themes": [
+      "Commodities - Metals"
     ]
   },
   "ASML": {
@@ -987,6 +1042,15 @@
     ],
     "themes": [
       "Commodities - Metals"
+    ]
+  },
+  "ATMU": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Clean Technologies & Pollution Control"
+    ],
+    "themes": [
+      "Environmental Sustainability"
     ]
   },
   "ATOM": {
@@ -1078,6 +1142,17 @@
       "Software",
       "Telecommunications",
       "Wearables"
+    ]
+  },
+  "AVO": {
+    "primary_theme": "Commodities - Agriculture",
+    "subthemes": [
+      "Comm Agri - Softs & Plantation Crops",
+      "Consumer - Farming & Direct Marketplaces"
+    ],
+    "themes": [
+      "Commodities - Agriculture",
+      "Consumer Goods"
     ]
   },
   "AWK": {
@@ -1186,15 +1261,6 @@
       "Defense & Aerospace"
     ]
   },
-  "BALL": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Waste Management & Recycling"
-    ],
-    "themes": [
-      "Environmental Sustainability"
-    ]
-  },
   "BALY": {
     "primary_theme": "Digital Entertainment",
     "subthemes": [
@@ -1245,6 +1311,15 @@
       "E-commerce"
     ]
   },
+  "BDC": {
+    "primary_theme": "Hardware",
+    "subthemes": [
+      "Hardware - Industrial & IoT"
+    ],
+    "themes": [
+      "Hardware"
+    ]
+  },
   "BDX": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
@@ -1275,8 +1350,7 @@
   "BEEM": {
     "primary_theme": "Electric Vehicles",
     "subthemes": [
-      "EVs - Charging & Infrastructure",
-      "EVs - Fleet Management & Telematics"
+      "EVs - Charging & Infrastructure"
     ],
     "themes": [
       "Electric Vehicles"
@@ -1292,27 +1366,16 @@
       "Energy - Renewable"
     ]
   },
-  "BEPC": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions"
-    ],
-    "themes": [
-      "Environmental Sustainability"
-    ]
-  },
   "BG": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
+      "Agriculture - Alternative Proteins",
       "Agriculture - Agri-Food Processing & Distribution",
-      "Comm Agri - Grains & Oilseeds",
-      "Nutrition - Plant-Based Foods & Meat Alternatives"
+      "Comm Agri - Grains & Oilseeds"
     ],
     "themes": [
       "Agriculture & FoodTech",
-      "Commodities - Agriculture",
-      "Healthy Food & Nutrition"
+      "Commodities - Agriculture"
     ]
   },
   "BHP": {
@@ -1393,10 +1456,12 @@
   "BKR": {
     "primary_theme": "Energy - Traditional",
     "subthemes": [
-      "Energy Base - Oilfield Services & Equipment"
+      "Energy Base - Oilfield Services & Equipment",
+      "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
-      "Energy - Traditional"
+      "Energy - Traditional",
+      "Environmental Sustainability"
     ]
   },
   "BKSY": {
@@ -1440,11 +1505,13 @@
     ]
   },
   "BLKB": {
-    "primary_theme": "Software",
+    "primary_theme": "Education Technology",
     "subthemes": [
+      "Education - Infrastructure",
       "Software - Vertical SaaS Platforms"
     ],
     "themes": [
+      "Education Technology",
       "Software"
     ]
   },
@@ -1612,6 +1679,15 @@
       "Commodities - Metals"
     ]
   },
+  "BW": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Clean Technologies & Pollution Control"
+    ],
+    "themes": [
+      "Environmental Sustainability"
+    ]
+  },
   "BWA": {
     "primary_theme": "Electric Vehicles",
     "subthemes": [
@@ -1678,10 +1754,12 @@
   "CALM": {
     "primary_theme": "Commodities - Agriculture",
     "subthemes": [
-      "Comm Agri - Livestock & Animal Protein"
+      "Comm Agri - Livestock & Animal Protein",
+      "Consumer - Farming & Direct Marketplaces"
     ],
     "themes": [
-      "Commodities - Agriculture"
+      "Commodities - Agriculture",
+      "Consumer Goods"
     ]
   },
   "CAMT": {
@@ -1732,6 +1810,15 @@
     ],
     "themes": [
       "FinTech"
+    ]
+  },
+  "CBRS": {
+    "primary_theme": "Artificial Intelligence",
+    "subthemes": [
+      "AI - Compute & Acceleration"
+    ],
+    "themes": [
+      "Artificial Intelligence"
     ]
   },
   "CBUS": {
@@ -1887,6 +1974,7 @@
       "Automation - Industrial Sensors & Machine Vision",
       "Autonomous - Sensors & Perception Systems",
       "Biometrics - Biometric Sensors & Hardware",
+      "Hardware - Industrial & IoT",
       "Robotics - Industrial Automation",
       "Robotics - Logistics & Warehouse Robotics",
       "Robotics - Sensors & Vision Systems"
@@ -1895,6 +1983,7 @@
       "Artificial Intelligence",
       "Autonomous Systems",
       "Biometrics",
+      "Hardware",
       "Industrial Automation",
       "Robotics"
     ]
@@ -1917,16 +2006,6 @@
     ],
     "themes": [
       "Digital Entertainment"
-    ]
-  },
-  "CHGG": {
-    "primary_theme": "Education Technology",
-    "subthemes": [
-      "Education - Infrastructure",
-      "Education - Online Learning Platforms"
-    ],
-    "themes": [
-      "Education Technology"
     ]
   },
   "CHKP": {
@@ -2084,12 +2163,14 @@
     ]
   },
   "CMCSA": {
-    "primary_theme": "Smart Home",
+    "primary_theme": "Digital Entertainment",
     "subthemes": [
+      "Entertainment - Video Streaming",
       "Smart Home - Connectivity & Networking",
       "Telecom - Wireless Networks & Carriers"
     ],
     "themes": [
+      "Digital Entertainment",
       "Smart Home",
       "Telecommunications"
     ]
@@ -2104,14 +2185,12 @@
     ]
   },
   "CMI": {
-    "primary_theme": "Energy - Renewable",
+    "primary_theme": "Environmental Sustainability",
     "subthemes": [
-      "Energy Clean - Hydrogen & Fuel Cells",
       "Environmental - Clean Technologies & Pollution Control",
       "Transportation - Infrastructure & Equipment"
     ],
     "themes": [
-      "Energy - Renewable",
       "Environmental Sustainability",
       "Transportation & Logistics"
     ]
@@ -2128,10 +2207,12 @@
   "CNH": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
-      "Agriculture - Precision Agriculture & Farm Automation"
+      "Agriculture - Precision Agriculture & Farm Automation",
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
-      "Agriculture & FoodTech"
+      "Agriculture & FoodTech",
+      "Environmental Sustainability"
     ]
   },
   "CNI": {
@@ -2150,6 +2231,15 @@
     ],
     "themes": [
       "Energy - Traditional"
+    ]
+  },
+  "CNX": {
+    "primary_theme": "Commodities - Energy",
+    "subthemes": [
+      "Comm Energy - Natural Gas & LNG"
+    ],
+    "themes": [
+      "Commodities - Energy"
     ]
   },
   "COHR": {
@@ -2232,7 +2322,6 @@
     "primary_theme": "Education Technology",
     "subthemes": [
       "Education - Digital Curriculum",
-      "Education - Infrastructure",
       "Education - Online Learning Platforms",
       "Education - Workforce Training",
       "Software - Vertical SaaS Platforms"
@@ -2280,7 +2369,25 @@
       "Consumer Goods"
     ]
   },
+  "CPT": {
+    "primary_theme": "Real Estate & REITs",
+    "subthemes": [
+      "Real Estate - Housing, Urban Living & Demographics"
+    ],
+    "themes": [
+      "Real Estate & REITs"
+    ]
+  },
   "CQP": {
+    "primary_theme": "Commodities - Energy",
+    "subthemes": [
+      "Comm Energy - Natural Gas & LNG"
+    ],
+    "themes": [
+      "Commodities - Energy"
+    ]
+  },
+  "CRK": {
     "primary_theme": "Commodities - Energy",
     "subthemes": [
       "Comm Energy - Natural Gas & LNG"
@@ -2313,6 +2420,15 @@
       "Crypto & Blockchain",
       "E-commerce",
       "Software"
+    ]
+  },
+  "CRML": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Rare Earth & Strategic Materials"
+    ],
+    "themes": [
+      "Commodities - Metals"
     ]
   },
   "CRNC": {
@@ -2399,6 +2515,15 @@
       "Software"
     ]
   },
+  "CRWV": {
+    "primary_theme": "Cloud Computing",
+    "subthemes": [
+      "Cloud - Data Centers"
+    ],
+    "themes": [
+      "Cloud Computing"
+    ]
+  },
   "CSCO": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
@@ -2458,6 +2583,15 @@
       "Energy - Renewable"
     ]
   },
+  "CSQR": {
+    "primary_theme": "Cloud Computing",
+    "subthemes": [
+      "Cloud - Data Centers"
+    ],
+    "themes": [
+      "Cloud Computing"
+    ]
+  },
   "CSX": {
     "primary_theme": "Transportation & Logistics",
     "subthemes": [
@@ -2468,24 +2602,17 @@
       "Transportation & Logistics"
     ]
   },
-  "CTGO": {
-    "primary_theme": "Commodities - Metals",
-    "subthemes": [
-      "Comm Metals - Rare Earth & Strategic Materials"
-    ],
-    "themes": [
-      "Commodities - Metals"
-    ]
-  },
   "CTVA": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
       "Agriculture - Agricultural Inputs & Crop Science",
-      "Comm Agri - Fertilizers, Crop Inputs & Seeds"
+      "Comm Agri - Fertilizers, Crop Inputs & Seeds",
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
       "Agriculture & FoodTech",
-      "Commodities - Agriculture"
+      "Commodities - Agriculture",
+      "Environmental Sustainability"
     ]
   },
   "CUZ": {
@@ -2506,19 +2633,9 @@
       "Consumer Goods"
     ]
   },
-  "CVS": {
-    "primary_theme": "E-commerce",
-    "subthemes": [
-      "E-commerce - Retail Media & Advertising"
-    ],
-    "themes": [
-      "E-commerce"
-    ]
-  },
   "CVSA": {
     "primary_theme": "Education Technology",
     "subthemes": [
-      "Education - Digital Curriculum",
       "Education - Workforce Training"
     ],
     "themes": [
@@ -2650,13 +2767,15 @@
       "Agriculture - Agri-Food Processing & Distribution",
       "Comm Agri - Renewable Fuels & Biofuels",
       "Comm Energy - Biofuels & Renewable Fuels",
-      "Energy Clean - Fuels & Bioenergy"
+      "Energy Clean - Fuels & Bioenergy",
+      "Environmental - Waste Management & Recycling"
     ],
     "themes": [
       "Agriculture & FoodTech",
       "Commodities - Agriculture",
       "Commodities - Energy",
-      "Energy - Renewable"
+      "Energy - Renewable",
+      "Environmental Sustainability"
     ]
   },
   "DASH": {
@@ -2693,6 +2812,7 @@
   "DCBO": {
     "primary_theme": "Education Technology",
     "subthemes": [
+      "Education - Infrastructure",
       "Education - Workforce Training"
     ],
     "themes": [
@@ -2748,6 +2868,7 @@
       "Cloud - DevOps, Observability",
       "Cloud - Multi-Cloud Management",
       "IoT - Platforms, Software & Analytics",
+      "Software - Data & Analytics",
       "Software - DevOps, Management & Observability"
     ],
     "themes": [
@@ -2764,11 +2885,13 @@
       "Agriculture - Precision Agriculture & Farm Automation",
       "Autonomous - Industrial & Logistics Automation",
       "Autonomous - Maritime, Agriculture & Specialized Autonomy",
+      "Environmental - Sustainable Agriculture & Resource Management",
       "Transportation - Infrastructure & Equipment"
     ],
     "themes": [
       "Agriculture & FoodTech",
       "Autonomous Systems",
+      "Environmental Sustainability",
       "Transportation & Logistics"
     ]
   },
@@ -2893,6 +3016,17 @@
       "Real Estate & REITs"
     ]
   },
+  "DMC": {
+    "primary_theme": "Commodities - Agriculture",
+    "subthemes": [
+      "Comm Agri - Softs & Plantation Crops",
+      "Consumer - Farming & Direct Marketplaces"
+    ],
+    "themes": [
+      "Commodities - Agriculture",
+      "Consumer Goods"
+    ]
+  },
   "DNA": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
@@ -2956,10 +3090,12 @@
   "DOLE": {
     "primary_theme": "Commodities - Agriculture",
     "subthemes": [
-      "Comm Agri - Softs & Plantation Crops"
+      "Comm Agri - Softs & Plantation Crops",
+      "Consumer - Farming & Direct Marketplaces"
     ],
     "themes": [
-      "Commodities - Agriculture"
+      "Commodities - Agriculture",
+      "Consumer Goods"
     ]
   },
   "DQ": {
@@ -3072,6 +3208,7 @@
     "primary_theme": "Consumer Goods",
     "subthemes": [
       "Consumer - Resale & Sharing Platforms",
+      "E-commerce - Retail Media & Advertising",
       "E-commerce - Online Marketplaces",
       "E-commerce - Recommerce, Secondhand Marketplaces",
       "Software - E-Commerce & Digital Platforms"
@@ -3085,7 +3222,6 @@
   "ECL": {
     "primary_theme": "Environmental Sustainability",
     "subthemes": [
-      "Environmental - Clean Technologies & Pollution Control",
       "Environmental - Water Infrastructure & Treatment",
       "NanoTech - Energy & Environment"
     ],
@@ -3222,6 +3358,15 @@
       "Aging Population & Longevity"
     ]
   },
+  "ENVA": {
+    "primary_theme": "FinTech",
+    "subthemes": [
+      "FinTech - Lending, Credit & BNPL"
+    ],
+    "themes": [
+      "FinTech"
+    ]
+  },
   "ENVX": {
     "primary_theme": "Electric Vehicles",
     "subthemes": [
@@ -3313,15 +3458,6 @@
       "Hardware"
     ]
   },
-  "ERII": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Clean Technologies & Pollution Control"
-    ],
-    "themes": [
-      "Environmental Sustainability"
-    ]
-  },
   "ERO": {
     "primary_theme": "Commodities - Metals",
     "subthemes": [
@@ -3329,6 +3465,15 @@
     ],
     "themes": [
       "Commodities - Metals"
+    ]
+  },
+  "ESS": {
+    "primary_theme": "Real Estate & REITs",
+    "subthemes": [
+      "Real Estate - Housing, Urban Living & Demographics"
+    ],
+    "themes": [
+      "Real Estate & REITs"
     ]
   },
   "ESTC": {
@@ -3399,6 +3544,7 @@
     "subthemes": [
       "Consumer - Apparel & E-Commerce Retail",
       "Consumer - Resale & Sharing Platforms",
+      "E-commerce - Retail Media & Advertising",
       "E-commerce - Online Marketplaces",
       "E-commerce - Recommerce, Secondhand Marketplaces",
       "E-commerce - Social & Influencer Commerce",
@@ -3542,10 +3688,12 @@
   "FCEL": {
     "primary_theme": "Energy - Renewable",
     "subthemes": [
-      "Energy Clean - Hydrogen & Fuel Cells"
+      "Energy Clean - Hydrogen & Fuel Cells",
+      "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
-      "Energy - Renewable"
+      "Energy - Renewable",
+      "Environmental Sustainability"
     ]
   },
   "FCPT": {
@@ -3697,6 +3845,15 @@
       "FinTech"
     ]
   },
+  "FOXA": {
+    "primary_theme": "Digital Entertainment",
+    "subthemes": [
+      "Entertainment - Video Streaming"
+    ],
+    "themes": [
+      "Digital Entertainment"
+    ]
+  },
   "FROG": {
     "primary_theme": "Cloud Computing",
     "subthemes": [
@@ -3730,13 +3887,10 @@
     "primary_theme": "Energy - Renewable",
     "subthemes": [
       "Energy Clean - Solar",
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions",
       "NanoTech - Energy & Environment"
     ],
     "themes": [
       "Energy - Renewable",
-      "Environmental Sustainability",
       "Nanotechnology"
     ]
   },
@@ -3881,6 +4035,7 @@
     "primary_theme": "Energy - Renewable",
     "subthemes": [
       "Energy Base - Nuclear Power & Advanced Reactors",
+      "Energy Clean - Batteries & Storage",
       "Energy Clean - Smart Grid & Electrification",
       "Energy Clean - Wind"
     ],
@@ -3971,12 +4126,10 @@
   "GIS": {
     "primary_theme": "Consumer Goods",
     "subthemes": [
-      "Consumer - Health, Food & Beverages",
-      "Nutrition - Plant-Based Foods & Meat Alternatives"
+      "Consumer - Health, Food & Beverages"
     ],
     "themes": [
-      "Consumer Goods",
-      "Healthy Food & Nutrition"
+      "Consumer Goods"
     ]
   },
   "GLPI": {
@@ -4121,6 +4274,15 @@
       "Wearables"
     ]
   },
+  "GOTU": {
+    "primary_theme": "Education Technology",
+    "subthemes": [
+      "Education - Online Learning Platforms"
+    ],
+    "themes": [
+      "Education Technology"
+    ]
+  },
   "GPCR": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
@@ -4150,6 +4312,15 @@
       "Energy - Renewable"
     ]
   },
+  "GRAL": {
+    "primary_theme": "Healthcare & Biotech",
+    "subthemes": [
+      "Healthcare - Diagnostics, Biomarkers & Liquid Biopsy"
+    ],
+    "themes": [
+      "Healthcare & Biotech"
+    ]
+  },
   "GRMN": {
     "primary_theme": "Biometrics",
     "subthemes": [
@@ -4165,6 +4336,15 @@
       "Hardware",
       "Internet of Things",
       "Wearables"
+    ]
+  },
+  "GRWG": {
+    "primary_theme": "Agriculture & FoodTech",
+    "subthemes": [
+      "Agriculture - Controlled Environment Agriculture"
+    ],
+    "themes": [
+      "Agriculture & FoodTech"
     ]
   },
   "GSAT": {
@@ -4227,7 +4407,6 @@
   "HAIN": {
     "primary_theme": "Consumer Goods",
     "subthemes": [
-      "Consumer - Farming & Direct Marketplaces",
       "Consumer - Health, Food & Beverages"
     ],
     "themes": [
@@ -4241,6 +4420,15 @@
     ],
     "themes": [
       "Energy - Traditional"
+    ]
+  },
+  "HAPN": {
+    "primary_theme": "FinTech",
+    "subthemes": [
+      "FinTech - Lending, Credit & BNPL"
+    ],
+    "themes": [
+      "FinTech"
     ]
   },
   "HCAT": {
@@ -4265,7 +4453,6 @@
     "primary_theme": "Consumer Goods",
     "subthemes": [
       "Consumer - Smart Homes & Household Products",
-      "E-commerce - Retail Media & Advertising",
       "E-commerce - Omnichannel Retailers, Online & Physical Stores"
     ],
     "themes": [
@@ -4379,17 +4566,11 @@
       "Autonomous - Industrial & Logistics Automation",
       "Consumer - Smart Homes & Household Products",
       "E-commerce - Logistics & Delivery",
-      "Environmental - Sustainable Agriculture & Resource Management",
       "Environmental - Clean Technologies & Pollution Control",
       "Environmental - Climate Technologies & Carbon Solutions",
-      "Hardware - Industrial & IoT",
       "IoT - Connected Devices & Sensors",
       "IoT - Industrial & Enterprise IoT",
       "NanoTech - Nanomaterials & Manufacturing",
-      "Quantum - Applications",
-      "Quantum - Enabling Technologies",
-      "Quantum - Hardware Platforms",
-      "Quantum - Networking & Security",
       "Robotics - Industrial Automation",
       "Robotics - Logistics & Warehouse Robotics",
       "Smart Home - Automation & Control Systems",
@@ -4402,13 +4583,20 @@
       "Consumer Goods",
       "E-commerce",
       "Environmental Sustainability",
-      "Hardware",
       "Industrial Automation",
       "Internet of Things",
       "Nanotechnology",
-      "Quantum Computing",
       "Robotics",
       "Smart Home"
+    ]
+  },
+  "HONA": {
+    "primary_theme": "Defense & Aerospace",
+    "subthemes": [
+      "Defense - Next-Generation Aircraft & Maintenance"
+    ],
+    "themes": [
+      "Defense & Aerospace"
     ]
   },
   "HOOD": {
@@ -4456,6 +4644,15 @@
       "Virtual & Augmented Reality"
     ]
   },
+  "HQ": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Software & Tools"
+    ],
+    "themes": [
+      "Quantum Computing"
+    ]
+  },
   "HQY": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
@@ -4501,22 +4698,13 @@
       "Real Estate & REITs"
     ]
   },
-  "HSY": {
-    "primary_theme": "Commodities - Agriculture",
+  "HSTM": {
+    "primary_theme": "Education Technology",
     "subthemes": [
-      "Comm Agri - Softs & Plantation Crops"
+      "Education - Infrastructure"
     ],
     "themes": [
-      "Commodities - Agriculture"
-    ]
-  },
-  "HTOO": {
-    "primary_theme": "Energy - Renewable",
-    "subthemes": [
-      "Energy Clean - Hydrogen & Fuel Cells"
-    ],
-    "themes": [
-      "Energy - Renewable"
+      "Education Technology"
     ]
   },
   "HUBB": {
@@ -4549,17 +4737,6 @@
       "Software"
     ]
   },
-  "HUCK": {
-    "primary_theme": "Big Data",
-    "subthemes": [
-      "Big Data - Analytics & Business Intelligence",
-      "Software - Data & Analytics"
-    ],
-    "themes": [
-      "Big Data",
-      "Software"
-    ]
-  },
   "HUT": {
     "primary_theme": "Crypto & Blockchain",
     "subthemes": [
@@ -4587,15 +4764,6 @@
       "Defense & Aerospace"
     ]
   },
-  "HYFM": {
-    "primary_theme": "Agriculture & FoodTech",
-    "subthemes": [
-      "Agriculture - Controlled Environment Agriculture"
-    ],
-    "themes": [
-      "Agriculture & FoodTech"
-    ]
-  },
   "IBKR": {
     "primary_theme": "FinTech",
     "subthemes": [
@@ -4613,6 +4781,7 @@
       "AI - Power & Energy Solutions",
       "AI - Foundation Models & Platforms",
       "AI - Networking & Systems Optimization",
+      "Big Data - Analytics & Business Intelligence",
       "Blockchain - Enterprise Blockchain Solutions",
       "Blockchain - Blockchain Infrastructure",
       "Blockchain - Tokenization & Digital Assets",
@@ -4636,6 +4805,7 @@
     ],
     "themes": [
       "Artificial Intelligence",
+      "Big Data",
       "Cloud Computing",
       "Crypto & Blockchain",
       "Cybersecurity",
@@ -4656,6 +4826,15 @@
       "Big Data",
       "Digital Entertainment",
       "FinTech"
+    ]
+  },
+  "ICL": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Sustainable Agriculture & Resource Management"
+    ],
+    "themes": [
+      "Environmental Sustainability"
     ]
   },
   "IDN": {
@@ -4687,6 +4866,15 @@
     ],
     "themes": [
       "Hardware"
+    ]
+  },
+  "INFQ": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Hardware Platforms"
+    ],
+    "themes": [
+      "Quantum Computing"
     ]
   },
   "INGR": {
@@ -4826,6 +5014,15 @@
       "Commodities - Metals"
     ]
   },
+  "IQMX": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Hardware Platforms"
+    ],
+    "themes": [
+      "Quantum Computing"
+    ]
+  },
   "IQV": {
     "primary_theme": "Big Data",
     "subthemes": [
@@ -4872,6 +5069,15 @@
       "Real Estate & REITs"
     ]
   },
+  "IRT": {
+    "primary_theme": "Real Estate & REITs",
+    "subthemes": [
+      "Real Estate - Housing, Urban Living & Demographics"
+    ],
+    "themes": [
+      "Real Estate & REITs"
+    ]
+  },
   "IRTC": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
@@ -4909,6 +5115,15 @@
       "Smart Home"
     ]
   },
+  "ITRN": {
+    "primary_theme": "Electric Vehicles",
+    "subthemes": [
+      "EVs - Fleet Management & Telematics"
+    ],
+    "themes": [
+      "Electric Vehicles"
+    ]
+  },
   "JAZZ": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
@@ -4939,7 +5154,6 @@
   "JCI": {
     "primary_theme": "Environmental Sustainability",
     "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
       "Environmental - Climate Technologies & Carbon Solutions",
       "Smart Home - Security & Monitoring"
     ],
@@ -5000,6 +5214,15 @@
       "Crypto & Blockchain"
     ]
   },
+  "KARO": {
+    "primary_theme": "Electric Vehicles",
+    "subthemes": [
+      "EVs - Fleet Management & Telematics"
+    ],
+    "themes": [
+      "Electric Vehicles"
+    ]
+  },
   "KEX": {
     "primary_theme": "Transportation & Logistics",
     "subthemes": [
@@ -5031,15 +5254,6 @@
       "Commodities - Metals"
     ]
   },
-  "KHC": {
-    "primary_theme": "Healthy Food & Nutrition",
-    "subthemes": [
-      "Nutrition - Plant-Based Foods & Meat Alternatives"
-    ],
-    "themes": [
-      "Healthy Food & Nutrition"
-    ]
-  },
   "KIM": {
     "primary_theme": "Real Estate & REITs",
     "subthemes": [
@@ -5061,6 +5275,15 @@
       "Artificial Intelligence",
       "Nanotechnology",
       "Semiconductors"
+    ]
+  },
+  "KLAR": {
+    "primary_theme": "FinTech",
+    "subthemes": [
+      "FinTech - Lending, Credit & BNPL"
+    ],
+    "themes": [
+      "FinTech"
     ]
   },
   "KMI": {
@@ -5107,7 +5330,6 @@
       "E-commerce - Retail Media & Advertising",
       "E-commerce - Grocery & Local Commerce Platforms",
       "E-commerce - Omnichannel Retailers, Online & Physical Stores",
-      "Nutrition - Plant-Based Foods & Meat Alternatives",
       "Nutrition - Food Delivery & Meal Kits",
       "Nutrition - Organic & Natural Food Retailers"
     ],
@@ -5187,15 +5409,6 @@
     ],
     "themes": [
       "Commodities - Metals"
-    ]
-  },
-  "LAUR": {
-    "primary_theme": "Education Technology",
-    "subthemes": [
-      "Education - Workforce Training"
-    ],
-    "themes": [
-      "Education Technology"
     ]
   },
   "LCID": {
@@ -5305,7 +5518,6 @@
     "primary_theme": "Energy - Renewable",
     "subthemes": [
       "Energy Clean - Hydrogen & Fuel Cells",
-      "Environmental - Sustainable Agriculture & Resource Management",
       "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
@@ -5398,30 +5610,12 @@
   "LNN": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
-      "Agriculture - Precision Agriculture & Farm Automation"
+      "Agriculture - Precision Agriculture & Farm Automation",
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
-      "Agriculture & FoodTech"
-    ]
-  },
-  "LNZA": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions",
-      "Environmental - Waste Management & Recycling"
-    ],
-    "themes": [
+      "Agriculture & FoodTech",
       "Environmental Sustainability"
-    ]
-  },
-  "LOCL": {
-    "primary_theme": "Agriculture & FoodTech",
-    "subthemes": [
-      "Agriculture - Controlled Environment Agriculture"
-    ],
-    "themes": [
-      "Agriculture & FoodTech"
     ]
   },
   "LOGI": {
@@ -5433,6 +5627,15 @@
     ],
     "themes": [
       "Hardware"
+    ]
+  },
+  "LOPE": {
+    "primary_theme": "Education Technology",
+    "subthemes": [
+      "Education - Infrastructure"
+    ],
+    "themes": [
+      "Education Technology"
     ]
   },
   "LQDA": {
@@ -5485,12 +5688,12 @@
     ]
   },
   "LSF": {
-    "primary_theme": "Agriculture & FoodTech",
+    "primary_theme": "Healthy Food & Nutrition",
     "subthemes": [
-      "Agriculture - Alternative Proteins"
+      "Nutrition - Plant-Based Foods & Meat Alternatives"
     ],
     "themes": [
-      "Agriculture & FoodTech"
+      "Healthy Food & Nutrition"
     ]
   },
   "LSPD": {
@@ -5560,15 +5763,6 @@
     ],
     "themes": [
       "Real Estate & REITs"
-    ]
-  },
-  "LXFR": {
-    "primary_theme": "Commodities - Metals",
-    "subthemes": [
-      "Comm Metals - Rare Earth & Strategic Materials"
-    ],
-    "themes": [
-      "Commodities - Metals"
     ]
   },
   "LYFT": {
@@ -5686,13 +5880,15 @@
     ]
   },
   "MCHP": {
-    "primary_theme": "Internet of Things",
+    "primary_theme": "Hardware",
     "subthemes": [
+      "Hardware - Industrial & IoT",
       "IoT - Connected Devices & Sensors",
       "Semis - Analog, Mixed-Signal & Power Management",
       "Wearables - Audio-Visual Immersive Devices"
     ],
     "themes": [
+      "Hardware",
       "Internet of Things",
       "Semiconductors",
       "Wearables"
@@ -5722,6 +5918,15 @@
       "Software"
     ]
   },
+  "MDLN": {
+    "primary_theme": "Healthcare & Biotech",
+    "subthemes": [
+      "Healthcare - Medical Devices & HealthTech Hardware"
+    ],
+    "themes": [
+      "Healthcare & Biotech"
+    ]
+  },
   "MDLZ": {
     "primary_theme": "Consumer Goods",
     "subthemes": [
@@ -5737,14 +5942,12 @@
       "Healthcare - Medical Devices & HealthTech Hardware",
       "Healthcare - Digital Health, Telemedicine & Remote Care",
       "Longevity - Healthcare & Medical Devices",
-      "Robotics - Medical & Surgical Robotics",
-      "Wearables - Health Monitoring & Medical Devices"
+      "Robotics - Medical & Surgical Robotics"
     ],
     "themes": [
       "Aging Population & Longevity",
       "Healthcare & Biotech",
-      "Robotics",
-      "Wearables"
+      "Robotics"
     ]
   },
   "MELI": {
@@ -5863,6 +6066,15 @@
     ],
     "themes": [
       "FinTech"
+    ]
+  },
+  "MMED": {
+    "primary_theme": "Wearables",
+    "subthemes": [
+      "Wearables - Health Monitoring & Medical Devices"
+    ],
+    "themes": [
+      "Wearables"
     ]
   },
   "MMM": {
@@ -6134,7 +6346,6 @@
       "Software - Cybersecurity",
       "Telecom - Cloud & Edge Connectivity",
       "Telecom - Enterprise & Unified Communications",
-      "V/A Reality - Content & Applications",
       "V/A Reality - Enterprise & Industrial Solutions",
       "V/A Reality - Headsets & Hardware",
       "V/A Reality - Infrastructure & Cloud Rendering",
@@ -6173,14 +6384,12 @@
     ]
   },
   "MSTR": {
-    "primary_theme": "Big Data",
+    "primary_theme": "FinTech",
     "subthemes": [
-      "Big Data - Analytics & Business Intelligence",
       "FinTech - Crypto, Blockchain & Tokenization",
       "Software - Data & Analytics"
     ],
     "themes": [
-      "Big Data",
       "FinTech",
       "Software"
     ]
@@ -6214,14 +6423,25 @@
       "Industrial Automation"
     ]
   },
+  "MTSI": {
+    "primary_theme": "Telecommunications",
+    "subthemes": [
+      "Telecom - 5G Technology & Semiconductors"
+    ],
+    "themes": [
+      "Telecommunications"
+    ]
+  },
   "MU": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Compute & Acceleration",
+      "Hardware - Storage",
       "Semis - Memory & Storage"
     ],
     "themes": [
       "Artificial Intelligence",
+      "Hardware",
       "Semiconductors"
     ]
   },
@@ -6281,15 +6501,12 @@
       "Energy Clean - Solar",
       "Energy Clean - Utilities & Clean Power Operators",
       "Energy Clean - Wind",
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions",
       "EVs - Charging & Infrastructure"
     ],
     "themes": [
       "Electric Vehicles",
       "Energy - Renewable",
-      "Energy - Traditional",
-      "Environmental Sustainability"
+      "Energy - Traditional"
     ]
   },
   "NEM": {
@@ -6359,11 +6576,13 @@
     ]
   },
   "NGVC": {
-    "primary_theme": "Healthy Food & Nutrition",
+    "primary_theme": "Consumer Goods",
     "subthemes": [
+      "Consumer - Farming & Direct Marketplaces",
       "Nutrition - Organic & Natural Food Retailers"
     ],
     "themes": [
+      "Consumer Goods",
       "Healthy Food & Nutrition"
     ]
   },
@@ -6481,13 +6700,15 @@
     ]
   },
   "NOVT": {
-    "primary_theme": "Industrial Automation",
+    "primary_theme": "Hardware",
     "subthemes": [
       "Automation - Factory & Process Automation Systems",
       "Automation - Industrial Sensors & Machine Vision",
-      "Automation - Industrial Robotics & Autonomous Systems"
+      "Automation - Industrial Robotics & Autonomous Systems",
+      "Hardware - Industrial & IoT"
     ],
     "themes": [
+      "Hardware",
       "Industrial Automation"
     ]
   },
@@ -6507,16 +6728,6 @@
       "Big Data",
       "Cloud Computing",
       "Software"
-    ]
-  },
-  "NPWR": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions"
-    ],
-    "themes": [
-      "Environmental Sustainability"
     ]
   },
   "NRG": {
@@ -6603,11 +6814,13 @@
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
       "Agriculture - Agricultural Inputs & Crop Science",
-      "Comm Agri - Fertilizers, Crop Inputs & Seeds"
+      "Comm Agri - Fertilizers, Crop Inputs & Seeds",
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
       "Agriculture & FoodTech",
-      "Commodities - Agriculture"
+      "Commodities - Agriculture",
+      "Environmental Sustainability"
     ]
   },
   "NTRA": {
@@ -6733,6 +6946,15 @@
       "Healthcare & Biotech"
     ]
   },
+  "NVRI": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Waste Management & Recycling"
+    ],
+    "themes": [
+      "Environmental Sustainability"
+    ]
+  },
   "NVT": {
     "primary_theme": "Hardware",
     "subthemes": [
@@ -6803,7 +7025,6 @@
   "OC": {
     "primary_theme": "Environmental Sustainability",
     "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
       "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
@@ -7053,13 +7274,23 @@
     "subthemes": [
       "Comm Energy - Crude Oil",
       "Energy Base - Oil & Gas Exploration & Production",
-      "Environmental - Sustainable Agriculture & Resource Management",
       "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
       "Commodities - Energy",
       "Energy - Traditional",
       "Environmental Sustainability"
+    ]
+  },
+  "P": {
+    "primary_theme": "Big Data",
+    "subthemes": [
+      "Big Data - Infrastructure & Storage",
+      "Hardware - Storage"
+    ],
+    "themes": [
+      "Big Data",
+      "Hardware"
     ]
   },
   "PAA": {
@@ -7124,13 +7355,11 @@
     "subthemes": [
       "AI - Enterprise Productivity & Software Integration",
       "AI - Robotics & Automation",
-      "Autonomous - Industrial & Logistics Automation",
-      "Robotics - Service & Consumer Robotics"
+      "Autonomous - Industrial & Logistics Automation"
     ],
     "themes": [
       "Artificial Intelligence",
-      "Autonomous Systems",
-      "Robotics"
+      "Autonomous Systems"
     ]
   },
   "PCAR": {
@@ -7149,6 +7378,15 @@
     ],
     "themes": [
       "Software"
+    ]
+  },
+  "PCT": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Waste Management & Recycling"
+    ],
+    "themes": [
+      "Environmental Sustainability"
     ]
   },
   "PD": {
@@ -7329,10 +7567,12 @@
   "PLTK": {
     "primary_theme": "Digital Entertainment",
     "subthemes": [
-      "Entertainment - Game Publishers & Developers"
+      "Entertainment - Game Publishers & Developers",
+      "Software - Gaming & Platforms"
     ],
     "themes": [
-      "Digital Entertainment"
+      "Digital Entertainment",
+      "Software"
     ]
   },
   "PLTR": {
@@ -7346,6 +7586,7 @@
       "Big Data - AI Platforms & Predictive Analytics",
       "Big Data - Analytics & Business Intelligence",
       "Biometrics - Recognition & Analytics",
+      "Cloud - Data Platforms & Databases",
       "Defense - Cyber Defense & Electronic Warfare",
       "IoT - Platforms, Software & Analytics",
       "Software - Data & Analytics"
@@ -7355,6 +7596,7 @@
       "Autonomous Systems",
       "Big Data",
       "Biometrics",
+      "Cloud Computing",
       "Defense & Aerospace",
       "Internet of Things",
       "Software"
@@ -7378,6 +7620,15 @@
     ],
     "themes": [
       "Environmental Sustainability"
+    ]
+  },
+  "PODD": {
+    "primary_theme": "Wearables",
+    "subthemes": [
+      "Wearables - Health Monitoring & Medical Devices"
+    ],
+    "themes": [
+      "Wearables"
     ]
   },
   "POWI": {
@@ -7477,10 +7728,23 @@
   "PSO": {
     "primary_theme": "Education Technology",
     "subthemes": [
-      "Education - Digital Curriculum"
+      "Education - Digital Curriculum",
+      "Education - Online Learning Platforms"
     ],
     "themes": [
       "Education Technology"
+    ]
+  },
+  "PSQL": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Applications",
+      "Quantum - Cloud Ecosystems",
+      "Quantum - Hardware Platforms",
+      "Quantum - Software & Tools"
+    ],
+    "themes": [
+      "Quantum Computing"
     ]
   },
   "PSX": {
@@ -7501,6 +7765,7 @@
       "IoT - Platforms, Software & Analytics",
       "Software - Design, Creativity & Engineering",
       "Software - Vertical SaaS Platforms",
+      "V/A Reality - Content & Applications",
       "V/A Reality - Enterprise & Industrial Solutions"
     ],
     "themes": [
@@ -7636,6 +7901,20 @@
     "themes": [
       "Cybersecurity",
       "Software"
+    ]
+  },
+  "QNT": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Applications",
+      "Quantum - Cloud Ecosystems",
+      "Quantum - Enabling Technologies",
+      "Quantum - Hardware Platforms",
+      "Quantum - Networking & Security",
+      "Quantum - Software & Tools"
+    ],
+    "themes": [
+      "Quantum Computing"
     ]
   },
   "QS": {
@@ -7932,14 +8211,13 @@
       "Telecommunications"
     ]
   },
-  "RNW": {
-    "primary_theme": "Environmental Sustainability",
+  "ROCK": {
+    "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
-      "Environmental - Sustainable Agriculture & Resource Management",
-      "Environmental - Climate Technologies & Carbon Solutions"
+      "Agriculture - Controlled Environment Agriculture"
     ],
     "themes": [
-      "Environmental Sustainability"
+      "Agriculture & FoodTech"
     ]
   },
   "ROK": {
@@ -7994,6 +8272,15 @@
       "Cybersecurity"
     ]
   },
+  "RR": {
+    "primary_theme": "Robotics",
+    "subthemes": [
+      "Robotics - Service & Consumer Robotics"
+    ],
+    "themes": [
+      "Robotics"
+    ]
+  },
   "RRX": {
     "primary_theme": "Industrial Automation",
     "subthemes": [
@@ -8044,6 +8331,7 @@
   "RUN": {
     "primary_theme": "Energy - Renewable",
     "subthemes": [
+      "Energy Clean - Batteries & Storage",
       "Energy Clean - Solar"
     ],
     "themes": [
@@ -8128,6 +8416,17 @@
       "Software"
     ]
   },
+  "SATS": {
+    "primary_theme": "Space Tech",
+    "subthemes": [
+      "Space - Satellite Networks & Connectivity",
+      "Telecom - Satellite & Space Communication"
+    ],
+    "themes": [
+      "Space Tech",
+      "Telecommunications"
+    ]
+  },
   "SBAC": {
     "primary_theme": "Real Estate & REITs",
     "subthemes": [
@@ -8188,6 +8487,15 @@
       "FinTech"
     ]
   },
+  "SCZM": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Silver"
+    ],
+    "themes": [
+      "Commodities - Metals"
+    ]
+  },
   "SEDG": {
     "primary_theme": "Energy - Renewable",
     "subthemes": [
@@ -8206,6 +8514,15 @@
     ],
     "themes": [
       "Healthcare & Biotech"
+    ]
+  },
+  "SENS": {
+    "primary_theme": "Wearables",
+    "subthemes": [
+      "Wearables - Health Monitoring & Medical Devices"
+    ],
+    "themes": [
+      "Wearables"
     ]
   },
   "SERV": {
@@ -8314,11 +8631,13 @@
     ]
   },
   "SIMO": {
-    "primary_theme": "Semiconductors",
+    "primary_theme": "Hardware",
     "subthemes": [
+      "Hardware - Storage",
       "Semis - Emerging Technologies"
     ],
     "themes": [
+      "Hardware",
       "Semiconductors"
     ]
   },
@@ -8331,24 +8650,17 @@
       "Digital Entertainment"
     ]
   },
-  "SJM": {
-    "primary_theme": "Commodities - Agriculture",
+  "SKHY": {
+    "primary_theme": "Artificial Intelligence",
     "subthemes": [
-      "Comm Agri - Softs & Plantation Crops"
+      "AI - Compute & Acceleration",
+      "Hardware - Storage",
+      "Semis - Memory & Storage"
     ],
     "themes": [
-      "Commodities - Agriculture"
-    ]
-  },
-  "SKIL": {
-    "primary_theme": "Education Technology",
-    "subthemes": [
-      "Education - Infrastructure",
-      "Education - Online Learning Platforms",
-      "Education - Workforce Training"
-    ],
-    "themes": [
-      "Education Technology"
+      "Artificial Intelligence",
+      "Hardware",
+      "Semiconductors"
     ]
   },
   "SKT": {
@@ -8373,11 +8685,13 @@
     "primary_theme": "Energy - Renewable",
     "subthemes": [
       "Energy Base - Oilfield Services & Equipment",
-      "Energy Clean - Geothermal"
+      "Energy Clean - Geothermal",
+      "Environmental - Climate Technologies & Carbon Solutions"
     ],
     "themes": [
       "Energy - Renewable",
-      "Energy - Traditional"
+      "Energy - Traditional",
+      "Environmental Sustainability"
     ]
   },
   "SLDP": {
@@ -8496,7 +8810,6 @@
       "Big Data - Infrastructure & Storage",
       "Hardware - Data Center Infrastructure",
       "Hardware - Consumer Electronics, Gaming PCs & Consoles",
-      "Hardware - Industrial & IoT",
       "Hardware - Personal Computing & Devices",
       "Hardware - Storage",
       "IoT - Edge Computing & Hardware Infrastructure",
@@ -8523,6 +8836,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Data Infrastructure & Enablement",
+      "Big Data - Analytics & Business Intelligence",
       "Big Data - Infrastructure & Storage",
       "Cloud - Data Platforms & Databases",
       "Software - Data & Analytics"
@@ -8569,15 +8883,6 @@
       "FinTech"
     ]
   },
-  "SON": {
-    "primary_theme": "Environmental Sustainability",
-    "subthemes": [
-      "Environmental - Waste Management & Recycling"
-    ],
-    "themes": [
-      "Environmental Sustainability"
-    ]
-  },
   "SONO": {
     "primary_theme": "Consumer Goods",
     "subthemes": [
@@ -8592,16 +8897,20 @@
   "SONY": {
     "primary_theme": "Digital Entertainment",
     "subthemes": [
+      "Entertainment - Game Publishers & Developers",
       "Entertainment - Music & Audio Streaming",
       "Hardware - Consumer Electronics, Gaming PCs & Consoles",
       "Hardware - Gaming & Immersive Peripherals",
+      "Robotics - Service & Consumer Robotics",
       "Social - Gaming Platforms",
       "Software - Gaming & Platforms",
+      "V/A Reality - Content & Applications",
       "V/A Reality - Software Platforms & Operating Systems"
     ],
     "themes": [
       "Digital Entertainment",
       "Hardware",
+      "Robotics",
       "Social Media",
       "Software",
       "Virtual & Augmented Reality"
@@ -8641,7 +8950,6 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Cloud & Infrastructure",
-      "AI - Compute & Acceleration",
       "AI - Foundation Models & Platforms",
       "Defense - Space Technology & Satellite Services",
       "Social - Networks & Communication Platforms",
@@ -8770,13 +9078,11 @@
     ]
   },
   "STEM": {
-    "primary_theme": "Energy - Renewable",
+    "primary_theme": "Smart Home",
     "subthemes": [
-      "Energy Clean - Batteries & Storage",
       "Smart Home - Energy & Utilities"
     ],
     "themes": [
-      "Energy - Renewable",
       "Smart Home"
     ]
   },
@@ -8811,6 +9117,15 @@
       "Electric Vehicles",
       "Semiconductors",
       "Wearables"
+    ]
+  },
+  "STRA": {
+    "primary_theme": "Education Technology",
+    "subthemes": [
+      "Education - Workforce Training"
+    ],
+    "themes": [
+      "Education Technology"
     ]
   },
   "STX": {
@@ -8893,11 +9208,13 @@
     "subthemes": [
       "AI - Edge & Embedded Systems",
       "Biometrics - Biometric Sensors & Hardware",
+      "Semis - Wireless & Connectivity",
       "Wearables - Audio-Visual Immersive Devices"
     ],
     "themes": [
       "Artificial Intelligence",
       "Biometrics",
+      "Semiconductors",
       "Wearables"
     ]
   },
@@ -8925,7 +9242,8 @@
   "TAL": {
     "primary_theme": "Education Technology",
     "subthemes": [
-      "Education - Digital Curriculum"
+      "Education - Digital Curriculum",
+      "Education - Online Learning Platforms"
     ],
     "themes": [
       "Education Technology"
@@ -8944,10 +9262,12 @@
     "primary_theme": "Big Data",
     "subthemes": [
       "Big Data - Analytics & Business Intelligence",
+      "Cloud - Data Platforms & Databases",
       "Software - Data & Analytics"
     ],
     "themes": [
       "Big Data",
+      "Cloud Computing",
       "Software"
     ]
   },
@@ -8986,10 +9306,12 @@
     "subthemes": [
       "Automation - Industrial Sensors & Machine Vision",
       "Autonomous - Maritime, Agriculture & Specialized Autonomy",
+      "Hardware - Industrial & IoT",
       "Robotics - Sensors & Vision Systems"
     ],
     "themes": [
       "Autonomous Systems",
+      "Hardware",
       "Industrial Automation",
       "Robotics"
     ]
@@ -9038,6 +9360,7 @@
   "TEM": {
     "primary_theme": "Healthcare & Biotech",
     "subthemes": [
+      "Healthcare - Diagnostics, Biomarkers & Liquid Biopsy",
       "Healthcare - Genomics & Personalized Medicine"
     ],
     "themes": [
@@ -9165,13 +9488,22 @@
       "Telecommunications"
     ]
   },
-  "TNDM": {
-    "primary_theme": "Healthcare & Biotech",
+  "TNC": {
+    "primary_theme": "Robotics",
     "subthemes": [
-      "Healthcare - Medical Devices & HealthTech Hardware"
+      "Robotics - Service & Consumer Robotics"
     ],
     "themes": [
-      "Healthcare & Biotech"
+      "Robotics"
+    ]
+  },
+  "TNDM": {
+    "primary_theme": "Wearables",
+    "subthemes": [
+      "Wearables - Health Monitoring & Medical Devices"
+    ],
+    "themes": [
+      "Wearables"
     ]
   },
   "TNGX": {
@@ -9339,6 +9671,15 @@
       "Commodities - Agriculture"
     ]
   },
+  "TT": {
+    "primary_theme": "Environmental Sustainability",
+    "subthemes": [
+      "Environmental - Climate Technologies & Carbon Solutions"
+    ],
+    "themes": [
+      "Environmental Sustainability"
+    ]
+  },
   "TTD": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
@@ -9367,14 +9708,12 @@
     "subthemes": [
       "Entertainment - Game Publishers & Developers",
       "Social - Gaming Platforms",
-      "Software - Gaming & Platforms",
-      "V/A Reality - Content & Applications"
+      "Software - Gaming & Platforms"
     ],
     "themes": [
       "Digital Entertainment",
       "Social Media",
-      "Software",
-      "Virtual & Augmented Reality"
+      "Software"
     ]
   },
   "TW": {
@@ -9427,6 +9766,7 @@
       "Hardware - Industrial & IoT",
       "IoT - Connected Devices & Sensors",
       "Semis - Analog, Mixed-Signal & Power Management",
+      "Semis - Wireless & Connectivity",
       "Wearables - Audio-Visual Immersive Devices"
     ],
     "themes": [
@@ -9502,6 +9842,15 @@
       "Transportation & Logistics"
     ]
   },
+  "UAMY": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Rare Earth & Strategic Materials"
+    ],
+    "themes": [
+      "Commodities - Metals"
+    ]
+  },
   "UAN": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
@@ -9538,6 +9887,15 @@
       "Electric Vehicles",
       "Healthy Food & Nutrition",
       "Transportation & Logistics"
+    ]
+  },
+  "UDR": {
+    "primary_theme": "Real Estate & REITs",
+    "subthemes": [
+      "Real Estate - Housing, Urban Living & Demographics"
+    ],
+    "themes": [
+      "Real Estate & REITs"
     ]
   },
   "UE": {
@@ -9676,6 +10034,15 @@
       "Commodities - Metals"
     ]
   },
+  "USAS": {
+    "primary_theme": "Commodities - Metals",
+    "subthemes": [
+      "Comm Metals - Silver"
+    ],
+    "themes": [
+      "Commodities - Metals"
+    ]
+  },
   "USFD": {
     "primary_theme": "Agriculture & FoodTech",
     "subthemes": [
@@ -9765,6 +10132,15 @@
       "Agriculture & FoodTech"
     ]
   },
+  "VG": {
+    "primary_theme": "Commodities - Energy",
+    "subthemes": [
+      "Comm Energy - Natural Gas & LNG"
+    ],
+    "themes": [
+      "Commodities - Energy"
+    ]
+  },
   "VIAV": {
     "primary_theme": "Hardware",
     "subthemes": [
@@ -9835,13 +10211,22 @@
       "Energy - Traditional"
     ]
   },
-  "VLTO": {
+  "VMI": {
     "primary_theme": "Environmental Sustainability",
     "subthemes": [
-      "Environmental - Clean Technologies & Pollution Control"
+      "Environmental - Sustainable Agriculture & Resource Management"
     ],
     "themes": [
       "Environmental Sustainability"
+    ]
+  },
+  "VMRK": {
+    "primary_theme": "Real Estate & REITs",
+    "subthemes": [
+      "Real Estate - Housing, Urban Living & Demographics"
+    ],
+    "themes": [
+      "Real Estate & REITs"
     ]
   },
   "VNO": {
@@ -9866,6 +10251,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Cloud & Infrastructure",
+      "Cloud - Data Centers",
       "Cloud - Hardware, Networking & OEM",
       "Hardware - Data Center Infrastructure"
     ],
@@ -9906,7 +10292,6 @@
     "subthemes": [
       "Energy Base - Nuclear Power & Advanced Reactors",
       "Energy Base - Utilities & Conventional Power Operators",
-      "Energy Clean - Batteries & Storage",
       "Energy Clean - Utilities & Clean Power Operators"
     ],
     "themes": [
@@ -9937,10 +10322,24 @@
   "VUZI": {
     "primary_theme": "Virtual & Augmented Reality",
     "subthemes": [
+      "V/A Reality - Enterprise & Industrial Solutions",
       "V/A Reality - Headsets & Hardware"
     ],
     "themes": [
       "Virtual & Augmented Reality"
+    ]
+  },
+  "VYLR": {
+    "primary_theme": "Agriculture & FoodTech",
+    "subthemes": [
+      "Agriculture - Agricultural Inputs & Crop Science",
+      "Comm Agri - Fertilizers, Crop Inputs & Seeds",
+      "Environmental - Sustainable Agriculture & Resource Management"
+    ],
+    "themes": [
+      "Agriculture & FoodTech",
+      "Commodities - Agriculture",
+      "Environmental Sustainability"
     ]
   },
   "VZ": {
@@ -10050,6 +10449,15 @@
       "Transportation & Logistics"
     ]
   },
+  "WEST": {
+    "primary_theme": "Commodities - Agriculture",
+    "subthemes": [
+      "Comm Agri - Softs & Plantation Crops"
+    ],
+    "themes": [
+      "Commodities - Agriculture"
+    ]
+  },
   "WHR": {
     "primary_theme": "Consumer Goods",
     "subthemes": [
@@ -10109,10 +10517,9 @@
     ]
   },
   "WMT": {
-    "primary_theme": "Consumer Goods",
+    "primary_theme": "Crypto & Blockchain",
     "subthemes": [
       "Blockchain - Enterprise Blockchain Solutions",
-      "Consumer - Farming & Direct Marketplaces",
       "E-commerce - Retail Media & Advertising",
       "E-commerce - Grocery & Local Commerce Platforms",
       "E-commerce - Online Marketplaces",
@@ -10122,7 +10529,6 @@
       "Software - E-Commerce & Digital Platforms"
     ],
     "themes": [
-      "Consumer Goods",
       "Crypto & Blockchain",
       "E-commerce",
       "Healthy Food & Nutrition",
@@ -10234,6 +10640,15 @@
       "Industrial Automation"
     ]
   },
+  "XNDU": {
+    "primary_theme": "Quantum Computing",
+    "subthemes": [
+      "Quantum - Software & Tools"
+    ],
+    "themes": [
+      "Quantum Computing"
+    ]
+  },
   "XOM": {
     "primary_theme": "Commodities - Energy",
     "subthemes": [
@@ -10336,7 +10751,6 @@
       "Autonomous - Industrial & Logistics Automation",
       "Hardware - Industrial & IoT",
       "Robotics - Industrial Automation",
-      "Robotics - Service & Consumer Robotics",
       "Robotics - Logistics & Warehouse Robotics",
       "Robotics - Sensors & Vision Systems"
     ],

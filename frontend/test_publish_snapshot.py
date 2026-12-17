@@ -372,6 +372,18 @@ class SnapshotPublicationTests(unittest.TestCase):
             self.assertNotEqual(first['revision'],second['revision'])
             self.assertEqual(original.read_bytes(),original_bytes)
 
+    def test_stock_rows_carry_their_ipo_issue_price(self):
+        with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):
+            root=Path(folder)/'edl';root.mkdir();output=Path(folder)/'public';self.fixture(root)
+            manifest=publish(root,output)
+            row=json.loads((output/'revisions'/manifest['revision']/'stocks.json').read_text())['stocks'][0]
+            self.assertIsNone(row['ipoIssuePrice'])  # Not in the IPO catalogue: listed without an IPO.
+            with gzip.open(root/'ipo_screener.json.gz','wt') as handle:
+                json.dump({'records':[{'symbol':'TEST','issue_price':90},{'symbol':'OTHER','issue_price':None}],'provider_data':{}},handle)
+            manifest=publish(root,output)
+            row=json.loads((output/'revisions'/manifest['revision']/'stocks.json').read_text())['stocks'][0]
+            self.assertEqual(row['ipoIssuePrice'],90)
+
     def test_same_session_correction_creates_new_revision_and_old_backend_stays_frozen(self):
         with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):
             root=Path(folder)/'edl';root.mkdir(); output=Path(folder)/'public';self.fixture(root)

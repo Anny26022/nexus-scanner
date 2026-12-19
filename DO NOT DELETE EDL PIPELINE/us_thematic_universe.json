@@ -297,17 +297,6 @@
       "Energy - Traditional"
     ]
   },
-  "AES": {
-    "primary_theme": "Artificial Intelligence",
-    "subthemes": [
-      "AI - Power & Energy Solutions",
-      "Energy Clean - Wind"
-    ],
-    "themes": [
-      "Artificial Intelligence",
-      "Energy - Renewable"
-    ]
-  },
   "AEVA": {
     "primary_theme": "Autonomous Systems",
     "subthemes": [
@@ -3156,17 +3145,6 @@
     ],
     "themes": [
       "Education Technology"
-    ]
-  },
-  "DV": {
-    "primary_theme": "Artificial Intelligence",
-    "subthemes": [
-      "AI - Ads, Search & Recommendations",
-      "Social - Advertising Platforms"
-    ],
-    "themes": [
-      "Artificial Intelligence",
-      "Social Media"
     ]
   },
   "DVN": {

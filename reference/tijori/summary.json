@@ -1,17 +1,17 @@
 {
   "source": "Tijori Finance public company pages",
-  "exportedAt": "2026-12-13T03:58:36.691888+00:00",
-  "universeSessionDate": "2026-12-11",
-  "universeRevision": "68b25a3c986eaca0fa1d1b65f9abc0f97154d33ba837b630611a9adf0ac53407",
-  "totalSymbols": 2648,
+  "exportedAt": "2026-12-20T04:39:29.517541+00:00",
+  "universeSessionDate": "2026-12-18",
+  "universeRevision": "66ca075c0b55a3074bd154c86ce2e08529e38d245c79b430945c0fd5dbac862a",
+  "totalSymbols": 2658,
   "counts": {
-    "available": 2459,
-    "no_overview": 186,
-    "unmapped": 3
+    "available": 2464,
+    "no_overview": 190,
+    "unmapped": 4
   },
-  "attemptedSymbols": 2648,
-  "withBothSections": 2454,
-  "refreshErrors": 0,
+  "attemptedSymbols": 2658,
+  "withBothSections": 2459,
+  "refreshErrors": 1,
   "discoveryError": null,
   "complete": false,
   "note": "Source symbols are verified against the NSE list; as_of dates belong to Tijori. Narrative claims have not been independently verified."

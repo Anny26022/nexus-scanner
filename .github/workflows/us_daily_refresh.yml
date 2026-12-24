@@ -121,7 +121,7 @@ jobs:
       # (a rerun of the same session that passes them counts as good) pushes --unverified, so previous/ keeps the last
       # good state however many bad runs follow (tools/us_state.py).
       - name: Push US state to R2
-        if: always() && steps.build.outcome != 'skipped'
+        if: always() && steps.build.outcome != 'skipped' && !(steps.build.outcome == 'success' && steps.build.outputs.ready == 'false')
         env:
           BUILD_GOOD: ${{ steps.build.outcome == 'success' && steps.build.outputs.ready == 'true' }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

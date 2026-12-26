@@ -93,6 +93,19 @@ def write_json(path, payload):
     return data
 
 
+def ipo_issue_prices(catalogue_bytes):
+    """Each stock's IPO issue price from the IPO catalogue, so a stock row says whether it came through an IPO.
+
+    Listings without an IPO (a move from BSE or SME, a demerger) have none.
+    """
+    if catalogue_bytes is None:
+        return {}
+    catalogue = json.loads(gzip.decompress(catalogue_bytes))
+    records = catalogue.get('records', []) if isinstance(catalogue, dict) else catalogue
+    return {record['symbol']: record['issue_price'] for record in records
+            if record.get('symbol') and isinstance(record.get('issue_price'), (int, float)) and record['issue_price'] > 0}
+
+
 def delivery_lookback(expressions):
     """Derive the view from actual rules; fall back to full history if unsure."""
     maximum = 0
@@ -282,6 +295,7 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     source_files=[p for p in sorted(root.glob('*.json.gz'))
                   if p.name not in ('filing_history.json.gz', rotation_history.LEDGER_NAME)]
     source_bytes={p.name:p.read_bytes() for p in source_files}
+    issue_prices=ipo_issue_prices(source_bytes.get('ipo_screener.json.gz'))
     context=bridge._load_context(root)
     session=context['financial_history_as_of']
     context['next_results']=next_results(source_bytes.get('earnings_calendar.json.gz'), session)
@@ -338,6 +352,7 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     prepared_rows = stock_rows(tasks, context, session, presets, default, workers)
     try:
         for row, default_match in prepared_rows:
+            row['ipoIssuePrice'] = issue_prices.get(row['symbol'])
             rows.append(row)
             default_count += default_match
     finally:

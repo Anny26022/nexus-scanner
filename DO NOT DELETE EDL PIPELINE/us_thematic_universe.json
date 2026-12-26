@@ -376,11 +376,15 @@
     "primary_theme": "Cloud Computing",
     "subthemes": [
       "Cloud - Edge, CDN, Zero-Trust Networking",
+      "Cybersecurity - Application Security",
+      "Cybersecurity - Threat Intelligence",
+      "Cybersecurity - Zero Trust",
       "Entertainment - Streaming & Gaming Infrastructure",
       "Telecom - Cloud & Edge Connectivity"
     ],
     "themes": [
       "Cloud Computing",
+      "Cybersecurity",
       "Digital Entertainment",
       "Telecommunications"
     ]
@@ -1015,6 +1019,15 @@
       "Semiconductors"
     ]
   },
+  "ATEN": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Network Security"
+    ],
+    "themes": [
+      "Cybersecurity"
+    ]
+  },
   "ATI": {
     "primary_theme": "Defense & Aerospace",
     "subthemes": [
@@ -1110,7 +1123,9 @@
       "AI - Networking & Systems Optimization",
       "Cloud - Hardware, Networking & OEM",
       "Cloud - Hybrid Cloud",
+      "Cybersecurity - Endpoint Security",
       "Cybersecurity - Identity & Access Management",
+      "Cybersecurity - Network Security",
       "Entertainment - Streaming & Gaming Infrastructure",
       "Hardware - Networking Equipment",
       "Semis - Logic & CPUs, GPUs, Accelerators",
@@ -2001,9 +2016,10 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Cybersecurity",
-      "Cybersecurity - Cloud Security",
       "Cybersecurity - Endpoint Security",
       "Cybersecurity - Network Security",
+      "Cybersecurity - Threat Intelligence",
+      "Cybersecurity - Zero Trust",
       "Software - Cybersecurity"
     ],
     "themes": [
@@ -2487,12 +2503,11 @@
     "subthemes": [
       "AI - Cybersecurity",
       "Cloud - Security",
-      "Cybersecurity - Application Security",
       "Cybersecurity - Cloud Security",
       "Cybersecurity - Endpoint Security",
+      "Cybersecurity - Identity & Access Management",
       "Cybersecurity - Security Information & Event Management",
       "Cybersecurity - Threat Intelligence",
-      "Cybersecurity - Zero Trust",
       "IoT - Security & Data Management",
       "Software - Cybersecurity"
     ],
@@ -2525,6 +2540,7 @@
       "Cybersecurity - Identity & Access Management",
       "Cybersecurity - Network Security",
       "Cybersecurity - Security Information & Event Management",
+      "Cybersecurity - Threat Intelligence",
       "Cybersecurity - Zero Trust",
       "Hardware - Networking Equipment",
       "Hardware - Servers, OEMs & Enterprise Systems",
@@ -2856,6 +2872,7 @@
       "Big Data - Analytics & Business Intelligence",
       "Cloud - DevOps, Observability",
       "Cloud - Multi-Cloud Management",
+      "Cybersecurity - Security Information & Event Management",
       "IoT - Platforms, Software & Analytics",
       "Software - Data & Analytics",
       "Software - DevOps, Management & Observability"
@@ -2864,6 +2881,7 @@
       "Artificial Intelligence",
       "Big Data",
       "Cloud Computing",
+      "Cybersecurity",
       "Internet of Things",
       "Software"
     ]
@@ -3460,7 +3478,7 @@
       "Big Data - Analytics & Business Intelligence",
       "Cloud - Data Platforms & Databases",
       "Cloud - DevOps, Observability",
-      "Cybersecurity - Threat Intelligence",
+      "Cybersecurity - Security Information & Event Management",
       "Software - Data & Analytics",
       "Software - DevOps, Management & Observability"
     ],
@@ -3836,10 +3854,12 @@
     "primary_theme": "Cloud Computing",
     "subthemes": [
       "Cloud - DevOps, Observability",
+      "Cybersecurity - Application Security",
       "Software - DevOps, Management & Observability"
     ],
     "themes": [
       "Cloud Computing",
+      "Cybersecurity",
       "Software"
     ]
   },
@@ -3877,11 +3897,13 @@
     "subthemes": [
       "Cloud - Edge, CDN, Zero-Trust Networking",
       "Cloud - Serverless Computing",
+      "Cybersecurity - Application Security",
       "Telecom - Cloud & Edge Connectivity",
       "V/A Reality - Infrastructure & Cloud Rendering"
     ],
     "themes": [
       "Cloud Computing",
+      "Cybersecurity",
       "Telecommunications",
       "Virtual & Augmented Reality"
     ]
@@ -3911,7 +3933,7 @@
       "Automation - Industrial IoT, Connectivity",
       "Cloud - Edge, CDN, Zero-Trust Networking",
       "Cloud - Security",
-      "Cybersecurity - Application Security",
+      "Cybersecurity - Cloud Security",
       "Cybersecurity - Endpoint Security",
       "Cybersecurity - Network Security",
       "Cybersecurity - Security Information & Event Management",
@@ -3989,6 +4011,15 @@
       "Aging Population & Longevity",
       "Healthcare & Biotech",
       "Wearables"
+    ]
+  },
+  "GEN": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Endpoint Security"
+    ],
+    "themes": [
+      "Cybersecurity"
     ]
   },
   "GENI": {
@@ -4196,6 +4227,8 @@
       "Cloud - Security",
       "Cloud - Serverless Computing",
       "Cybersecurity - Cloud Security",
+      "Cybersecurity - Security Information & Event Management",
+      "Cybersecurity - Threat Intelligence",
       "E-commerce - Retail Media & Advertising",
       "E-commerce - Social & Influencer Commerce",
       "Education - Infrastructure",
@@ -4351,10 +4384,12 @@
     "primary_theme": "Cloud Computing",
     "subthemes": [
       "Cloud - DevOps, Observability",
+      "Cybersecurity - Application Security",
       "Software - DevOps, Management & Observability"
     ],
     "themes": [
       "Cloud Computing",
+      "Cybersecurity",
       "Software"
     ]
   },
@@ -4596,6 +4631,7 @@
       "Big Data - Infrastructure & Storage",
       "Cloud - Hardware, Networking & OEM",
       "Cloud - Hybrid Cloud",
+      "Cybersecurity - Network Security",
       "Hardware - Networking Equipment",
       "Hardware - Servers, OEMs & Enterprise Systems",
       "Hardware - Storage",
@@ -4605,6 +4641,7 @@
       "Artificial Intelligence",
       "Big Data",
       "Cloud Computing",
+      "Cybersecurity",
       "Hardware"
     ]
   },
@@ -4770,6 +4807,7 @@
       "Cloud - Multi-Cloud Management",
       "Cloud - Platforms & Services, PaaS",
       "Cloud - Serverless Computing",
+      "Cybersecurity - Identity & Access Management",
       "Cybersecurity - Security Information & Event Management",
       "Hardware - Servers, OEMs & Enterprise Systems",
       "IoT - Platforms, Software & Analytics",
@@ -5767,10 +5805,12 @@
     "primary_theme": "Crypto & Blockchain",
     "subthemes": [
       "Blockchain - Financial Services & Payments",
+      "Cybersecurity - Threat Intelligence",
       "FinTech - Digital Payments & Merchant Infrastructure"
     ],
     "themes": [
       "Crypto & Blockchain",
+      "Cybersecurity",
       "FinTech"
     ]
   },
@@ -6293,10 +6333,12 @@
       "Cloud - Platforms & Services, PaaS",
       "Cloud - Security",
       "Cloud - Serverless Computing",
+      "Cybersecurity - Application Security",
       "Cybersecurity - Cloud Security",
       "Cybersecurity - Endpoint Security",
       "Cybersecurity - Identity & Access Management",
       "Cybersecurity - Security Information & Event Management",
+      "Cybersecurity - Threat Intelligence",
       "Cybersecurity - Zero Trust",
       "Education - Infrastructure",
       "Entertainment - Game Publishers & Developers",
@@ -6506,7 +6548,6 @@
       "Cloud - Security",
       "Cloud - Serverless Computing",
       "Cybersecurity - Application Security",
-      "Cybersecurity - Cloud Security",
       "Cybersecurity - Threat Intelligence",
       "Cybersecurity - Zero Trust",
       "Entertainment - Streaming & Gaming Infrastructure",
@@ -6808,6 +6849,16 @@
     ],
     "themes": [
       "Healthcare & Biotech"
+    ]
+  },
+  "NTSK": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Cloud Security",
+      "Cybersecurity - Zero Trust"
+    ],
+    "themes": [
+      "Cybersecurity"
     ]
   },
   "NU": {
@@ -7175,6 +7226,7 @@
       "Cloud - Hyperscalers",
       "Cloud - Multi-Cloud Management",
       "Cloud - Platforms & Services, PaaS",
+      "Cybersecurity - Identity & Access Management",
       "Healthcare - IT, Services & Data Infrastructure",
       "IoT - Platforms, Software & Analytics",
       "Software - Customer Relationship Management & Marketing",
@@ -7188,19 +7240,11 @@
       "Big Data",
       "Cloud Computing",
       "Crypto & Blockchain",
+      "Cybersecurity",
       "Healthcare & Biotech",
       "Industrial Automation",
       "Internet of Things",
       "Software"
-    ]
-  },
-  "ORLY": {
-    "primary_theme": "FinTech",
-    "subthemes": [
-      "FinTech - Trading Platforms & WealthTech"
-    ],
-    "themes": [
-      "FinTech"
     ]
   },
   "OSCR": {
@@ -7221,6 +7265,16 @@
     ],
     "themes": [
       "Transportation & Logistics"
+    ]
+  },
+  "OTEX": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Application Security",
+      "Cybersecurity - Identity & Access Management"
+    ],
+    "themes": [
+      "Cybersecurity"
     ]
   },
   "OTLY": {
@@ -7872,7 +7926,6 @@
   "QLYS": {
     "primary_theme": "Cybersecurity",
     "subthemes": [
-      "Cybersecurity - Application Security",
       "Cybersecurity - Cloud Security",
       "Software - Cybersecurity"
     ],
@@ -7949,6 +8002,15 @@
       "Virtual & Augmented Reality"
     ]
   },
+  "RBRK": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Cloud Security"
+    ],
+    "themes": [
+      "Cybersecurity"
+    ]
+  },
   "RCAT": {
     "primary_theme": "Autonomous Systems",
     "subthemes": [
@@ -7979,6 +8041,15 @@
     ],
     "themes": [
       "Space Tech"
+    ]
+  },
+  "RDWR": {
+    "primary_theme": "Cybersecurity",
+    "subthemes": [
+      "Cybersecurity - Application Security"
+    ],
+    "themes": [
+      "Cybersecurity"
     ]
   },
   "REAL": {
@@ -8242,9 +8313,7 @@
   "RPD": {
     "primary_theme": "Cybersecurity",
     "subthemes": [
-      "Cybersecurity - Application Security",
-      "Cybersecurity - Security Information & Event Management",
-      "Cybersecurity - Threat Intelligence"
+      "Cybersecurity - Security Information & Event Management"
     ],
     "themes": [
       "Cybersecurity"
@@ -9025,6 +9094,15 @@
       "Energy - Traditional"
     ]
   },
+  "SSNC": {
+    "primary_theme": "FinTech",
+    "subthemes": [
+      "FinTech - Trading Platforms & WealthTech"
+    ],
+    "themes": [
+      "FinTech"
+    ]
+  },
   "SSYS": {
     "primary_theme": "Hardware",
     "subthemes": [
@@ -9034,15 +9112,6 @@
     ],
     "themes": [
       "Hardware",
-      "Industrial Automation"
-    ]
-  },
-  "ST": {
-    "primary_theme": "Industrial Automation",
-    "subthemes": [
-      "Automation - Industrial Sensors & Machine Vision"
-    ],
-    "themes": [
       "Industrial Automation"
     ]
   },
@@ -9086,6 +9155,7 @@
   "STM": {
     "primary_theme": "Electric Vehicles",
     "subthemes": [
+      "Automation - Industrial Sensors & Machine Vision",
       "EVs - Auto Semiconductors & Power Electronics",
       "Semis - Analog, Mixed-Signal & Power Management",
       "Semis - Emerging Technologies",
@@ -9093,6 +9163,7 @@
     ],
     "themes": [
       "Electric Vehicles",
+      "Industrial Automation",
       "Semiconductors",
       "Wearables"
     ]
@@ -10772,7 +10843,6 @@
       "Cloud - Edge, CDN, Zero-Trust Networking",
       "Cloud - Multi-Cloud Management",
       "Cloud - Security",
-      "Cybersecurity - Application Security",
       "Cybersecurity - Cloud Security",
       "Cybersecurity - Zero Trust",
       "Software - Cybersecurity"

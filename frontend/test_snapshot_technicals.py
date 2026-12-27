@@ -92,6 +92,14 @@ class TechnicalSnapshotTests(unittest.TestCase):
         self.assertIsNone(future['fnoBan'])
         self.assertIsNone(row(self.context,None)['ema20'])
 
+    def test_tradingview_all_time_high_gives_a_positive_distance_below_it(self):
+        default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
+        close = float(self.frame['Close'].iloc[-1])
+        stock = {**self.stock,'close':close,'tradingview_snapshot':{'as_of_date':self.session,'currency':'INR',
+            'source':'https://scanner.tradingview.com/india/scan','market':{'all_time_high':close*1.25}}}
+        row = _stock_row((stock,self.frame,[]),self.context,self.session,{},default,primitive_keys([default]))[0]
+        self.assertAlmostEqual(row['distAthPct'],20)
+
 
 if __name__ == '__main__':
     unittest.main()

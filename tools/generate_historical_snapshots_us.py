@@ -408,7 +408,7 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
 
         earnings_date, days_since_earnings = earnings_age(earnings_by_symbol.get(sym, ()), session_date)
 
-        snapshot_stocks.append(build_stock_row(sym, tech, universe_meta.get(sym, {}), session_str, metadata_as_of,
+        snapshot_stocks.append(build_stock_row(sym, tech, universe_meta.get(sym, {}), session_str,
                                                earnings_date, days_since_earnings))
 
     # RS Rating vs SPY (1-99), as build_rs_ratings ranks the live US release; the field India's backfill writes.
@@ -444,7 +444,7 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
             "survivorshipBias": "Stock universe restricted to today's screenable Dhan list; securities delisted, "
                                 "merged or renamed since are omitted",
             "prices": "Today's split-adjusted daily history, not the prices quoted on the session",
-            "metadata": "Names, sectors and industries as of metadataAsOfDate",
+            "metadata": f"Names, sectors and industries as of {metadata_as_of}",
             "financials": "unavailable (no point-in-time statement source)",
             "marketCap": "unavailable",
             "ownership": "unavailable",
@@ -455,7 +455,7 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
     }
 
 
-def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], session_str: str, metadata_as_of: str,
+def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], session_str: str,
                     earnings_date: Optional[str], days_since_earnings: Optional[int]) -> Dict[str, Any]:
     return {
         "symbol": symbol,
@@ -465,8 +465,10 @@ def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], ses
         "sector": meta.get("sector"),
         "industry": meta.get("industry"),
         "asOfDate": session_str,
-        # Names and classification are today's (they rarely change); everything below is as of the session.
-        "metadataAsOfDate": metadata_as_of,
+        # Names and classification are today's (they rarely change; pointInTimeCoverage gives their date); everything
+        # below is as of the session. Dated for the session, as India's backfill is: the scanner answers Sector and
+        # Industry filters only from a record of the session itself.
+        "metadataAsOfDate": session_str,
         "historyAligned": True,
         "open": tech["open"],
         "high": tech["high"],

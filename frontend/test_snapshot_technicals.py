@@ -92,6 +92,21 @@ class TechnicalSnapshotTests(unittest.TestCase):
         self.assertIsNone(future['fnoBan'])
         self.assertIsNone(row(self.context,None)['ema20'])
 
+    def test_stock_publication_adds_volume_windows_matching_the_engine(self):
+        default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
+        def metrics(frame):
+            return _stock_row((self.stock,frame,[]),self.context,self.session,{},default,primitive_keys([default]))[0]['metrics']
+        published = metrics(self.frame)
+        for period in (10, 30, 50):
+            result = bridge._leaf_results(bridge._evaluate_expression(self.frame, bridge.translate('VOLUME_VS_AVG',
+                {'avgDays':period,'multiple':0,'withinDays':1}), [], self.context))[0]
+            self.assertAlmostEqual(published[f'rvol{period}'], result['value'], places=6)
+            self.assertIsNone(metrics(self.frame.tail(period))[f'rvol{period}'])
+            self.assertIsNone(metrics(self.frame.assign(Volume=0))[f'rvol{period}'])
+        self.assertEqual(published['avgVolume5'], 1397)   # sessions 1395-1399, today included
+        self.assertEqual(published['avgVolume50'], 1374.5)
+        self.assertIsNone(metrics(self.frame.tail(4))['avgVolume5'])
+
 
 if __name__ == '__main__':
     unittest.main()

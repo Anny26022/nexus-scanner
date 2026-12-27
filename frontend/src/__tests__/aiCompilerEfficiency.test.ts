@@ -4,6 +4,7 @@ import {compactCatalog, type CompactParameterSet} from '../../../workers/screene
 import {materializeCompilerResult} from '../../../workers/screener-ai/compilerResult';
 import {compileWithFallback, compilerPrompt} from '../../../workers/screener-ai/compiler';
 import {parseMovingAverageRule} from '../data/movingAverageRules';
+import {isAvailableCondition} from '../utils/filterAvailability';
 import {compilationCacheKey, readCompilation, storeCompilation, COMPILATION_CACHE_TTL,
   type CompilationCache} from '../../../workers/screener-ai/compilationCache';
 
@@ -53,9 +54,18 @@ describe('compact compiler context',()=>{
   });
   it('documents the allowlisted custom MA comparison syntax',()=>{
     const prompt=compilerPrompt(catalog);
-    expect(prompt).toContain('PRICE_VS_MAS.rules accepts catalogue legacy values plus custom LEFT>RIGHT or LEFT<RIGHT comparisons');
+    expect(prompt).toContain('PRICE_VS_MAS.rules and CUSTOM_MA_COMPARE.rules accept their e values plus custom LEFT>RIGHT, LEFT<RIGHT or pinch LEFT~PCT~RIGHT');
     expect(prompt).toContain('EMA_10');
     expect(prompt).toContain('SMA_200');
+    const rules=['SMA_150>SMA_200','EMA_10~2~EMA_20'];
+    const result=materializeCompilerResult({matchMode:'all',clauses:[{sourceText:'EMA 10 within 2% of EMA 20',status:'EXACT',conditionId:'CUSTOM_MA_COMPARE',parameters:{rules}}]},catalog);
+    expect(result.conditionsMap.ai_0.parameters.rules).toEqual(rules);
+  });
+  it('accepts every moving average type and period it offers',()=>{
+    const def=catalog.find(item=>item.id==='trend_price_vs_ma')!;
+    const values=(id:string)=>def.parameters.find(p=>p.id===id)!.options!.map(option=>option.value);
+    for(const maType of values('maType'))for(const maPeriod of values('maPeriod'))
+      expect(isAvailableCondition({instanceId:'a',conditionId:def.id,parameters:{maType,maPeriod,operator:'above',thresholdPct:2}}),`${maType} ${maPeriod}`).toBe(true);
   });
 });
 

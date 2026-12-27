@@ -106,6 +106,11 @@ class TechnicalSnapshotTests(unittest.TestCase):
         self.assertEqual(published['avgVolume5'], 1397)   # sessions 1395-1399, today included
         self.assertEqual(published['avgVolume50'], 1374.5)
         self.assertIsNone(metrics(self.frame.tail(4))['avgVolume5'])
+        gap = self.frame.assign(Volume=self.frame['Volume'].astype(float))
+        gap.loc[gap.index[-15], 'Volume'] = float('nan')   # inside the 30- and 50-day windows only
+        missing = metrics(gap)
+        self.assertEqual((missing['rvol10'], missing['avgVolume5']), (published['rvol10'], published['avgVolume5']))
+        self.assertEqual([missing[key] for key in ('rvol30', 'rvol50', 'avgVolume50')], [None] * 3)
 
 
 if __name__ == '__main__':

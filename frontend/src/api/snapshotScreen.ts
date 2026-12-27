@@ -272,7 +272,6 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
         const ma = movingAverage(s, `${p.maType.toLowerCase()}${p.maPeriod}`, session);
         if (ma == null || number(s.close) == null) return null;
         if (p.operator === 'within_pct') return Math.abs((s.close/ma-1)*100) <= p.thresholdPct;
-        if (p.maType === 'EMA' && EMA_STREAK_PERIODS.includes(Number(p.maPeriod))) return compare(s.metrics[`ema${p.operator === 'above' ? 'Above' : 'Below'}Run${p.maPeriod}`], 'ABOVE', 1);
         return p.operator === 'above' ? s.close > ma : s.close < ma;
       }; break;
     }

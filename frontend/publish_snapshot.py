@@ -152,9 +152,10 @@ def _stock_row(task, context, session, presets, default, memo_keys):
     if aligned:
         last=frame.iloc[-1]
         for field in ('open','high','low','close','volume'):
-            row[field]=float(last[field.title()])
+            value=last[field.title()]
+            row[field]=float(value) if value==value else None   # the history keeps sessions without a volume (NaN)
         avg=frame['Volume'].iloc[-21:-1].mean() if len(frame)>=21 else None
-        row['rvol']=float(last['Volume']/avg) if avg is not None and avg>0 else None
+        row['rvol']=float(last['Volume']/avg) if avg is not None and avg>0 and last['Volume']>=0 else None
         # Today against the preceding N sessions, as rvol (20) above; the averages for volume trends include today.
         # As in the engine, a window with a session missing its volume has no value (NaN fails every comparison).
         volume=frame['Volume']

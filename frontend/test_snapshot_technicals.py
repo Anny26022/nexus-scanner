@@ -112,6 +112,15 @@ class TechnicalSnapshotTests(unittest.TestCase):
         self.assertEqual((missing['rvol10'], missing['avgVolume5']), (published['rvol10'], published['avgVolume5']))
         self.assertEqual([missing[key] for key in ('rvol30', 'rvol50', 'avgVolume50')], [None] * 3)
 
+    def test_a_missing_latest_volume_leaves_the_row_publishable(self):
+        default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
+        frame = self.frame.assign(Volume=self.frame['Volume'].astype(float))
+        frame.loc[frame.index[-1], 'Volume'] = float('nan')
+        row = _stock_row((self.stock,frame,[]),self.context,self.session,{},default,primitive_keys([default]))[0]
+        json.dumps(row, allow_nan=False)
+        self.assertEqual((row['volume'], row['rvol'], row['metrics']['rvol10'], row['metrics']['avgVolume5']), (None,) * 4)
+        self.assertIsNotNone(row['close'])
+
 
 if __name__ == '__main__':
     unittest.main()

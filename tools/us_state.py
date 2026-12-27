@@ -147,7 +147,7 @@ def main(argv=None):
     parser.add_argument('names', nargs='*', help='push only these folders or files')
     parser.add_argument('--keep-previous', action='store_true', help='push without moving the R2 copy to previous/')
     parser.add_argument('--unverified', action='store_true', help='push from a run that did not pass its release checks')
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)  # Python 3.10's parse_args rejects a name after a flag
     from chart_publication import R2Store, missing_r2_settings
     missing = missing_r2_settings()
     if missing:

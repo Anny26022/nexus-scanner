@@ -7,6 +7,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import us_state  # noqa: E402
@@ -144,6 +145,15 @@ class StateTests(unittest.TestCase):
         us_state.push(self.store, root, ['ohlcv_data'], keep_previous=True)
         self.assertTrue(mark.exists())
         self.assertEqual(self.previous(), before)
+
+    def test_the_workflows_ledger_push_is_accepted(self):
+        workflow = Path(__file__).resolve().parents[1] / '.github/workflows/us_daily_refresh.yml'
+        command = next(line for line in workflow.read_text().splitlines() if 'us_state.py push' in line and 'ledger' in line)
+        with mock.patch.dict('os.environ', {'US_ROOT': str(self.tmp)}), mock.patch.object(us_state, 'push') as push, \
+             mock.patch.dict(sys.modules, {'chart_publication': mock.Mock(missing_r2_settings=lambda: [])}):
+            self.assertEqual(us_state.main(command.split('us_state.py ')[1].split()), 0)
+        self.assertEqual(push.call_args.args[2], ['rotation_membership_ledger.json.gz'])
+        self.assertEqual(push.call_args.kwargs, {'keep_previous': True, 'unverified': False})
 
     def test_a_folder_holding_only_temp_files_keeps_the_stored_copy(self):
         first = self.root('first')

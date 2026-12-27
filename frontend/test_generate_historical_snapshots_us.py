@@ -180,6 +180,7 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
         self.assertEqual(sorted(row['symbol'] for row in payload['stocks']), ['AAPL', 'MSFT'])
         self.assertEqual(payload['totalStocks'], 2)
         self.assertIn('survivorshipBias', payload['pointInTimeCoverage'])
+        self.assertIn('as of 2026-11-21', payload['pointInTimeCoverage']['metadata'])
 
     def test_earnings_age_counts_nyse_sessions(self):
         # Friday 2024-11-22 filing: Monday is 1 session later; Thanksgiving 2024-11-28 is not a session.
@@ -247,11 +248,11 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
         closes = np.linspace(50.0, 160.0, 260)
         frame = frame_of(closes)
         tech = gen.calculate_technicals_us(frame.Open.values, closes, frame.High.values, frame.Low.values, frame.Volume.values)
-        row = gen.build_stock_row('AAPL', tech, {'name': 'Apple Inc'}, '2024-01-02', '2026-11-13', None, None)
+        row = gen.build_stock_row('AAPL', tech, {'name': 'Apple Inc'}, '2024-01-02', None, None)
         for key in ('quarterlySales', 'quarterlyEps', 'marketCapCrore', 'shortFloatPct', 'institutionalOwnPct'):
             self.assertIsNone(row[key], key)
         self.assertEqual(row['asOfDate'], '2024-01-02')
-        self.assertEqual(row['metadataAsOfDate'], '2026-11-13')
+        self.assertEqual(row['metadataAsOfDate'], '2024-01-02')  # or Sector and Industry filters find nothing
 
 
 if __name__ == '__main__':

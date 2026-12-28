@@ -57,6 +57,7 @@ from edl_pipeline.markets.us.universe import SCREENABLE, security_type  # noqa: 
 from build_rs_ratings import (  # noqa: E402
     FRONT_WEIGHTED_HORIZONS, MINIMUM_ALIGNED_SESSIONS, close_history, rank_first_ratings)
 from ohlcv_utils import symbol_csv_path  # noqa: E402
+from pipeline_utils import finite_json  # noqa: E402
 
 OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 SESSIONS_52W = 252
@@ -427,7 +428,8 @@ def stock_rules(task) -> tuple:
         context = {**_ENGINE["context"], "rs_ratings_as_of": session, "rs_ratings": {symbol: {"front_weighted": rating}}}
         frame = history[history["Date"] <= pd.Timestamp(session_date)]
         row, _ = _ENGINE["row"]((stock, frame, []), context, session, _ENGINE["presets"], _ENGINE["default"], _ENGINE["keys"])
-        results[session_date] = {key: row[key] for key in ("metrics", "presetRuleMatches", "presetMatches")}
+        # A zero price in the history makes a return infinite, which JSON cannot hold: leave that value unavailable.
+        results[session_date] = finite_json({key: row[key] for key in ("metrics", "presetRuleMatches", "presetMatches")})
     return symbol, results
 
 
@@ -668,12 +670,12 @@ def main():
         print(f"\nProcessing US session: {session_str}...")
         raw_payload = build_session_payload(session_date, stocks, universe_meta, metadata_as_of, earnings_by_symbol, rules)
         snapshot_stocks = raw_payload["stocks"]
-        json_bytes = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        json_bytes = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
         session_hash = hashlib.sha256(json_bytes).hexdigest()
         raw_payload["revision"] = session_hash
 
         out_file = output_dir / f"{session_str}.json.gz"
-        payload = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        payload = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
         write_atomically(out_file, gzip.compress(payload, mtime=0))
 
         file_size_kb = out_file.stat().st_size / 1024

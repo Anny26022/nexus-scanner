@@ -282,6 +282,23 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
         self.assertAlmostEqual(up['distAthPct'], 0.99)  # positive below the high, as live
         self.assertEqual(up['sector'], 'Unclassified')
 
+    def test_a_zero_price_in_the_history_leaves_only_its_values_unavailable(self):
+        dates = nyse_sessions('2023-01-03', 300)
+        session = dates[-1].date()
+        spy = pd.DataFrame({'Date': dates, 'Close': np.linspace(100.0, 110.0, 300)})
+        for sessions_back, field in ((5, 'return5'), (1, 'gapPct')):
+            closes = np.linspace(1.0, 2.0, 300)
+            closes[-1 - sessions_back] = 0.0
+            with tempfile.TemporaryDirectory() as tmpdir:
+                write_history(tmpdir, 'ZERO', dates, closes)
+                stocks = gen.load_stock_sessions(Path(tmpdir), ['ZERO'], spy, [session])
+                rules = gen.load_stock_rules(Path(tmpdir), stocks, spy, [session], {})
+            payload = gen.build_session_payload(session, stocks, {}, '2026-11-21', {}, rules)
+            json.dumps(payload, allow_nan=False)
+            metrics = payload['stocks'][0]['metrics']
+            self.assertIsNone(metrics[field])
+            self.assertIsNotNone(metrics['return21'])
+
     def test_row_leaves_non_point_in_time_fields_unavailable(self):
         closes = np.linspace(50.0, 160.0, 260)
         frame = frame_of(closes)

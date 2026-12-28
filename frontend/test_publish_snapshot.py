@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import scanner_bridge as bridge
+from packed_snapshot import snapshot_stocks
 from publish_snapshot import publish, delivery_lookback
 from session_history import archive_daily_snapshot, register_session
 from scanner_cache import ScannerCache
@@ -383,6 +384,8 @@ class SnapshotPublicationTests(unittest.TestCase):
             manifest=publish(root,output)
             row=json.loads((output/'revisions'/manifest['revision']/'stocks.json').read_text())['stocks'][0]
             self.assertEqual(row['ipoIssuePrice'],90)
+            with gzip.open(output/'revisions'/manifest['revision']/'stocks.packed.json.gz','rt') as handle:
+                self.assertEqual(snapshot_stocks(json.load(handle))[0]['ipoIssuePrice'],90)
 
     def test_same_session_correction_creates_new_revision_and_old_backend_stays_frozen(self):
         with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):

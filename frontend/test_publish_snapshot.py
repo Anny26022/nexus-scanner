@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import scanner_bridge as bridge
+from packed_snapshot import compact
 from publish_snapshot import publish, delivery_lookback
 from session_history import archive_daily_snapshot, register_session
 from scanner_cache import ScannerCache
@@ -116,7 +117,7 @@ class SnapshotPublicationTests(unittest.TestCase):
             self.assertEqual(sessions[0]['revision'], manifest['revision'])
             archived=(output/'snapshots'/f"{manifest['sessionDate']}.json.gz").read_bytes()
             self.assertEqual(archived, (path/'stocks.packed.json.gz').read_bytes())
-            self.assertEqual(decode_packed_snapshot(json.loads(gzip.decompress(archived))), payload)
+            self.assertEqual(decode_packed_snapshot(json.loads(gzip.decompress(archived))), compact(payload))
             self.assertEqual(payload['extendedMetricsVersion'],1)
             self.assertNotIn('source', payload['stocks'][0]['extended'])
             self.assertNotIn(b'tradingview', (path/'stocks.json').read_bytes().lower())
@@ -141,7 +142,7 @@ class SnapshotPublicationTests(unittest.TestCase):
             self.assertNotIn('extended', directory['stocks'][0])
             self.assertTrue(manifest['chartDirectoryUrl'].endswith('/chart-directory.json.gz'))
             with gzip.open(path/'stocks.packed.json.gz','rt') as handle:
-                self.assertEqual(decode_packed_snapshot(json.load(handle)),payload)
+                self.assertEqual(decode_packed_snapshot(json.load(handle)),compact(payload))
 
     def test_tradingview_publication_never_relabels_stale_dates_or_foreign_amounts(self):
         from publish_snapshot import tradingview_row
@@ -252,7 +253,7 @@ class SnapshotPublicationTests(unittest.TestCase):
             # The packed wire format retains the new results without changing schemas.
             from test_packed_snapshot import decode_packed_snapshot
             with gzip.open(output/'revisions'/manifest['revision']/'stocks.packed.json.gz', 'rt') as handle:
-                self.assertEqual(decode_packed_snapshot(json.load(handle)), payload)
+                self.assertEqual(decode_packed_snapshot(json.load(handle)), compact(payload))
 
     def test_publishes_ownership_values_and_preserves_old_revision(self):
         with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):
@@ -404,7 +405,7 @@ class SnapshotPublicationTests(unittest.TestCase):
             self.assertEqual(second['datasetPackedGzipUrl'], f"/data/revisions/{second['revision']}/stocks.packed.json.gz")
             from test_packed_snapshot import decode_packed_snapshot
             packed = json.loads(gzip.decompress((output/'revisions'/second['revision']/'stocks.packed.json.gz').read_bytes()))
-            self.assertEqual(decode_packed_snapshot(packed), json.loads((output/'revisions'/second['revision']/'stocks.json').read_text()))
+            self.assertEqual(decode_packed_snapshot(packed), compact(json.loads((output/'revisions'/second['revision']/'stocks.json').read_text())))
             self.assertEqual(second['datasetGzipUrl'],f"/data/revisions/{second['revision']}/stocks.json.gz")
             self.assertNotEqual(first['revision'],second['revision'])
             self.assertEqual(json.loads((output/'current.json').read_text())['revision'],second['revision'])

@@ -46,7 +46,7 @@ def archive_name(folder):
 
 def pack(directory: Path, mode: str, target: Path):
     """The folder's files as one archive at `target`, written straight to disk."""
-    # Level 6, not Python's default 9: about a quarter of the time for an archive 1% larger.
+    # Level 6, not Python's default 9: about a quarter of the time for a slightly larger archive.
     options = {'compresslevel': 6} if mode == 'w:gz' else {}
     with tarfile.open(target, mode=mode, **options) as archive:
         for path in sorted(directory.rglob('*')):

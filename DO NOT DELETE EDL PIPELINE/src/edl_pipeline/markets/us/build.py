@@ -18,6 +18,7 @@ import threading
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from datetime import date, datetime, timedelta
 from multiprocessing import get_context
 from pathlib import Path
@@ -126,18 +127,22 @@ def stock_metrics(path: Path) -> dict:
 
 
 def _worker_count(stocks: int, most: int) -> int:
-    """Processes for a per-stock computation: 0 (in this process) for a small build or a single core."""
+    """Processes for a per-stock computation: 0 (in this process) for a single core, or a build too
+    small to repay starting them (even at about 200 stocks, 2026-12-29)."""
     cores = os.cpu_count() or 1
-    return min(most, cores) if stocks >= 64 and cores > 1 else 0
+    return min(most, cores) if stocks >= 256 and cores > 1 else 0
 
 
 def all_stock_metrics(paths: list[Path]) -> list[dict]:
-    """`stock_metrics` of every file, in the order given, on every core."""
+    """`stock_metrics` of every file, in the order given, on every core; in this process if the workers fail."""
     workers = _worker_count(len(paths), 4)
-    if not workers:
-        return [stock_metrics(path) for path in paths]
-    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context('spawn')) as pool:
-        return list(pool.map(stock_metrics, paths, chunksize=16))
+    if workers:
+        try:
+            with ProcessPoolExecutor(max_workers=workers, mp_context=get_context('spawn')) as pool:
+                return list(pool.map(stock_metrics, paths, chunksize=16))
+        except (OSError, BrokenProcessPool) as error:
+            print(f'Metrics pool unavailable ({error}); continuing in one process.', flush=True)
+    return [stock_metrics(path) for path in paths]
 
 
 def write_breadth(root: Path, rows: list[dict], generated_at: str):

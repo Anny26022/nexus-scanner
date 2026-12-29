@@ -8,6 +8,9 @@ Reconstructs point-in-time daily snapshots ({session}.json.gz) for Nexus Scanner
 
 Technicals reuse the live US implementations (edl_pipeline.scanner.indicators: SMA, EMA, Wilder RSI and ATR;
 build_rs_ratings: SPY-relative RS). A value whose window is not yet filled stays null, as in the live snapshot.
+Filter metrics and ready-made scans come from the live release's own row engine (publish_snapshot._stock_row), run on
+each stock's history cut at the session. That costs roughly 0.1 s a stock and session on one core: run about ten
+sessions at a time to stay inside the workflow's two hours.
 
 Not point-in-time, so left null in every backfilled session: statement figures (the ledger holds today's restated
 quarters, not what was known on the session), market cap, ownership and short interest (current values only).
@@ -22,10 +25,12 @@ all-time highs and history counts need every bar), so a backfilled row equals th
 """
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor
 import gzip
 import hashlib
 import json
 import math
+from multiprocessing import get_context
 import os
 from pathlib import Path
 import sys
@@ -52,6 +57,7 @@ from edl_pipeline.markets.us.universe import SCREENABLE, security_type  # noqa: 
 from build_rs_ratings import (  # noqa: E402
     FRONT_WEIGHTED_HORIZONS, MINIMUM_ALIGNED_SESSIONS, close_history, rank_first_ratings)
 from ohlcv_utils import symbol_csv_path  # noqa: E402
+from pipeline_utils import finite_json  # noqa: E402
 
 OHLCV_COLUMNS = ["Open", "High", "Low", "Close", "Volume"]
 SESSIONS_52W = 252
@@ -108,7 +114,8 @@ def technical_frame(frame: pd.DataFrame) -> pd.DataFrame:
     out["dist52wLowPct"] = (close - low_52w) / low_52w.where(low_52w > 0) * 100.0
     all_time_high, all_time_low = high.cummax(), low.cummin()
     out["allTimeHigh"], out["allTimeLow"] = all_time_high, all_time_low
-    out["distAthPct"] = (close - all_time_high) / all_time_high.where(all_time_high > 0) * 100.0
+    # Positive below the high, as the live percent_from_ath (the 52-week distances are negative there and here).
+    out["distAthPct"] = (1.0 - close / all_time_high.where(all_time_high > 0)) * 100.0
     # The live adr_percent_20: mean of (High - Low) / Low over 20 sessions.
     out["adr20Pct"] = ((high - low) / low.where(low > 0) * 100.0).rolling(20, min_periods=20).mean()
     out["return5yPct"] = (close / close.shift(SESSIONS_5Y).where(lambda s: s > 0) - 1.0) * 100.0
@@ -116,6 +123,11 @@ def technical_frame(frame: pd.DataFrame) -> pd.DataFrame:
         out[f"return{horizon}"] = (close / close.shift(horizon).where(lambda s: s > 0) - 1.0) * 100.0
     out["historySessions"] = np.arange(1, len(frame) + 1)
     return out
+
+
+# Dollar amounts keep their decimals: rounding a $0.14 stock to cents would put it on the wrong side of its averages.
+PRICES = ("open", "high", "low", "close", "sma10", "sma20", "sma50", "sma200", "ema20", "ema50", "ema200", "atr14",
+          "allTimeHigh", "allTimeLow")
 
 
 def _number(value: Any, digits: int = 2) -> Optional[float]:
@@ -137,7 +149,7 @@ ROUNDED = ("open", "high", "low", "close", "changePct", "gapPct", "sma10", "sma2
 
 
 def row_technicals(row: pd.Series) -> Dict[str, Any]:
-    tech: Dict[str, Any] = {key: _number(row[key]) for key in ROUNDED}
+    tech: Dict[str, Any] = {key: _number(row[key], 6 if key in PRICES else 2) for key in ROUNDED}
     tech["volume"] = int(row["volume"])
     tech["historySessions"] = int(row["historySessions"])
     tech["close_above_sma20"] = _above(tech["close"], tech["sma20"])
@@ -374,13 +386,84 @@ def load_stock_sessions(ohlcv_dir: Path, symbols: List[str], spy_df: pd.DataFram
     return stocks
 
 
+def session_ratings(session_date: date, stocks: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
+    """RS Rating vs SPY (1-99) on one session, as build_rs_ratings ranks the live US release.
+
+    It ranks the breadth-eligible universe. Only the price floor can be applied to a past session: there is no
+    point-in-time market cap for the cap floor.
+    """
+    relative = {}
+    for sym, stock in stocks.items():
+        position = stock["rows"].get(session_date)
+        if position is not None and stock["technicals"]["close"].iloc[position] >= RS_MINIMUM_PRICE:
+            relative[sym] = stock["relative"][session_date]
+    return rank_relative_scores(relative)
+
+
+_ENGINE: Dict[str, Any] = {}
+
+
+def _start_engine(spy_df: pd.DataFrame):
+    """Load the live release's row engine and its scan rules, once per worker."""
+    import publish_snapshot
+    import publish_us
+    # The live price and turnover floors. The market-cap floor is left out, as in session_ratings.
+    eligibility = {**publish_us.US_ELIGIBILITY, "minMarketCapCr": None}
+    presets = {p["id"]: publish_us.bridge.translate(p["id"], eligibility) for p in publish_us.list_presets()}
+    default = publish_us.bridge.group("AND")
+    _ENGINE.update(
+        row=publish_snapshot._stock_row, presets=presets, default=default,
+        keys=publish_snapshot.primitive_keys([*presets.values(), default]),
+        context={"benchmarks": {publish_us.MARKET_BENCHMARK_KEY: spy_df},
+                 "amount_unit": publish_us.UNITED_STATES.provider_amount_unit})
+
+
+def stock_rules(task) -> tuple:
+    """(symbol, {session: the metrics and scan results of that session's live-engine row}) for one stock."""
+    symbol, csv_file, sessions = task
+    history = session_frame(pd.read_csv(csv_file))
+    results = {}
+    for session_date, (stock, rating) in sessions.items():
+        session = session_date.isoformat()
+        context = {**_ENGINE["context"], "rs_ratings_as_of": session, "rs_ratings": {symbol: {"front_weighted": rating}}}
+        frame = history[history["Date"] <= pd.Timestamp(session_date)]
+        row, _ = _ENGINE["row"]((stock, frame, []), context, session, _ENGINE["presets"], _ENGINE["default"], _ENGINE["keys"])
+        # A zero price in the history makes a return infinite, which JSON cannot hold: leave that value unavailable.
+        results[session_date] = finite_json({key: row[key] for key in ("metrics", "presetRuleMatches", "presetMatches")})
+    return symbol, results
+
+
+def load_stock_rules(ohlcv_dir: Path, stocks: Dict[str, Dict[str, Any]], spy_df: pd.DataFrame, sessions: List[date],
+                     earnings_by_symbol: Dict[str, List[str]], workers: int = 0) -> Dict[str, Dict[date, Dict[str, Any]]]:
+    """Each stock's `stock_rules` on the sessions it has a bar on."""
+    ratings = {session_date: session_ratings(session_date, stocks) for session_date in sessions}
+    tasks = []
+    for sym, stock in stocks.items():
+        dated = {}
+        for session_date, position in stock["rows"].items():
+            row = stock["technicals"].iloc[position]
+            # The live stock record's fields that the rules read; the rest have no point-in-time source.
+            dated[session_date] = ({
+                "symbol": sym, "as_of_date": session_date.isoformat(), "close": float(row["close"]),
+                "daily_rupee_turnover_50_cr": _number(row["daily_turnover_50_m"], 6),
+                "percent_from_ath": _number(row["distAthPct"], 6),
+                "latest_earnings_date": earnings_age(earnings_by_symbol.get(sym, ()), session_date)[0],
+            }, ratings[session_date].get(sym))
+        tasks.append((sym, symbol_csv_path(ohlcv_dir, sym), dated))
+    if not workers:
+        _start_engine(spy_df)
+        return dict(map(stock_rules, tasks))
+    with ProcessPoolExecutor(workers, mp_context=get_context("spawn"), initializer=_start_engine, initargs=(spy_df,)) as pool:
+        return dict(pool.map(stock_rules, tasks, chunksize=8))
+
+
 def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
                           universe_meta: Dict[str, Dict[str, Any]], metadata_as_of: str,
-                          earnings_by_symbol: Dict[str, List[str]]) -> Dict[str, Any]:
-    """One session's snapshot payload (without its revision) from `load_stock_sessions` output."""
+                          earnings_by_symbol: Dict[str, List[str]],
+                          rules: Dict[str, Dict[date, Dict[str, Any]]]) -> Dict[str, Any]:
+    """One session's snapshot payload (without its revision) from `load_stock_sessions` and `load_stock_rules` output."""
     session_str = session_date.isoformat()
     snapshot_stocks = []
-    relative_today = {}
     advances = declines = unchanged = above_20dma = above_50dma = above_200dma = 0
 
     for sym, stock in stocks.items():
@@ -389,10 +472,6 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
         if position is None:
             continue
         tech = row_technicals(stock["technicals"].iloc[position])
-        # RS ranks the breadth-eligible universe, as live build_rs_ratings does. Only the price floor can be
-        # applied to a past session: there is no point-in-time market cap for the cap floor.
-        if tech["close"] is not None and tech["close"] >= RS_MINIMUM_PRICE:
-            relative_today[sym] = stock["relative"][session_date]
 
         # Breadth tallies; a stock without the window's history is not counted either way.
         if tech["changePct"] is not None:
@@ -409,10 +488,9 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
         earnings_date, days_since_earnings = earnings_age(earnings_by_symbol.get(sym, ()), session_date)
 
         snapshot_stocks.append(build_stock_row(sym, tech, universe_meta.get(sym, {}), session_str,
-                                               earnings_date, days_since_earnings))
+                                               earnings_date, days_since_earnings, rules[sym][session_date]))
 
-    # RS Rating vs SPY (1-99), as build_rs_ratings ranks the live US release; the field India's backfill writes.
-    ratings = rank_relative_scores(relative_today)
+    ratings = session_ratings(session_date, stocks)
     for stk in snapshot_stocks:
         rating = ratings.get(stk["symbol"])
         stk["rsRating"] = rating
@@ -446,7 +524,7 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
             "prices": "Today's split-adjusted daily history, not the prices quoted on the session",
             "metadata": f"Names, sectors and industries as of {metadata_as_of}",
             "financials": "unavailable (no point-in-time statement source)",
-            "marketCap": "unavailable",
+            "marketCap": "unavailable, so RS ratings and ready-made scans are not limited by market cap",
             "ownership": "unavailable",
             "shortInterest": "unavailable",
             "earningsDates": "Reported filing dates from the quarterly ledger",
@@ -456,14 +534,16 @@ def build_session_payload(session_date: date, stocks: Dict[str, Dict[str, Any]],
 
 
 def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], session_str: str,
-                    earnings_date: Optional[str], days_since_earnings: Optional[int]) -> Dict[str, Any]:
+                    earnings_date: Optional[str], days_since_earnings: Optional[int],
+                    rules: Dict[str, Any]) -> Dict[str, Any]:
+    metrics = rules["metrics"]
     return {
         "symbol": symbol,
         "name": meta.get("name") or symbol,
         "currency": "USD",
         "market": "us",
-        "sector": meta.get("sector"),
-        "industry": meta.get("industry"),
+        "sector": meta.get("sector") or "Unclassified",  # as the live rows
+        "industry": meta.get("industry") or "Unclassified",
         "asOfDate": session_str,
         # Names and classification are today's (they rarely change; pointInTimeCoverage gives their date); everything
         # below is as of the session. Dated for the session, as India's backfill is: the scanner answers Sector and
@@ -481,12 +561,12 @@ def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], ses
         "turnoverCrore": tech["turnover_m"],
         "rsi14": tech["rsi14"],
         "sma10": tech["sma10"],
-        "sma20": tech["sma20"],
-        "sma50": tech["sma50"],
-        "sma200": tech["sma200"],
-        "ema20": tech["ema20"],
-        "ema50": tech["ema50"],
-        "ema200": tech["ema200"],
+        "sma20": metrics.get("sma20"),
+        "sma50": metrics.get("sma50"),
+        "sma200": metrics.get("sma200"),
+        "ema20": metrics.get("ema20"),
+        "ema50": metrics.get("ema50"),
+        "ema200": metrics.get("ema200"),
         "dist52wHighPct": tech["dist52wHighPct"],
         "dist52wLowPct": tech["dist52wLowPct"],
         "allTimeHigh": tech["allTimeHigh"],
@@ -511,16 +591,9 @@ def build_stock_row(symbol: str, tech: Dict[str, Any], meta: Dict[str, Any], ses
         "institutionalOwnPct": None,
         "promoterHoldingPct": None,
         "fiiHoldingPct": None,
-        "metrics": {
-            **{f"return{h}": tech[f"return{h}"] for h in (5, 21, 63, 126, 252)},
-            "turnover20": tech["daily_turnover_20_m"],
-            "turnover50": tech["daily_turnover_50_m"],
-            "turnover100": tech["daily_turnover_100_m"],
-            "gapPct": tech["gapPct"],
-            "historySessions": tech["historySessions"],
-            **{key: tech[key] for key in ("sma10", "sma20", "sma50", "sma200", "ema20", "ema50", "ema200", "rsi14")},
-        },
-        "presetMatches": preset_matches(tech, days_since_earnings),
+        "metrics": {**metrics, "rsi14": tech["rsi14"]},
+        "presetRuleMatches": rules["presetRuleMatches"],
+        "presetMatches": {**preset_matches(tech, days_since_earnings), **rules["presetMatches"]},
     }
 
 
@@ -585,6 +658,9 @@ def main():
     t_load = time.time()
     stocks = load_stock_sessions(ohlcv_dir, symbols, spy_df, target_sessions)
     print(f"Loaded {len(stocks)} stock histories in {time.time() - t_load:.1f}s.")
+    t_rules = time.time()
+    rules = load_stock_rules(ohlcv_dir, stocks, spy_df, target_sessions, earnings_by_symbol, workers=os.cpu_count() or 1)
+    print(f"Evaluated the scanner's rules in {time.time() - t_rules:.1f}s.", flush=True)
 
     # 4. Generate historical snapshots
     generated_sessions = []
@@ -592,14 +668,14 @@ def main():
         session_str = session_date.isoformat()
         t_session = time.time()
         print(f"\nProcessing US session: {session_str}...")
-        raw_payload = build_session_payload(session_date, stocks, universe_meta, metadata_as_of, earnings_by_symbol)
+        raw_payload = build_session_payload(session_date, stocks, universe_meta, metadata_as_of, earnings_by_symbol, rules)
         snapshot_stocks = raw_payload["stocks"]
-        json_bytes = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        json_bytes = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
         session_hash = hashlib.sha256(json_bytes).hexdigest()
         raw_payload["revision"] = session_hash
 
         out_file = output_dir / f"{session_str}.json.gz"
-        payload = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        payload = json.dumps(raw_payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
         write_atomically(out_file, gzip.compress(payload, mtime=0))
 
         file_size_kb = out_file.stat().st_size / 1024

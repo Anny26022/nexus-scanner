@@ -39,6 +39,15 @@ def write_history(directory, symbol, dates, closes):
     frame.to_csv(Path(directory) / f"{symbol}.csv", index=False)
 
 
+class AnyRules(dict):
+    """Empty engine values for any stock and session, for tests of the rest of the row."""
+    def __missing__(self, key):
+        return AnyRules({'metrics': {}, 'presetRuleMatches': {}, 'presetMatches': {}})
+
+
+NO_RULES = AnyRules()
+
+
 class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
     def test_calculate_technicals_us_computes_core_metrics(self):
         # 260 synthetic sessions with rising price and volume
@@ -70,7 +79,7 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
         true_range = pd.concat([frame.High - frame.Low, (frame.High - frame.Close.shift(1)).abs(),
                                 (frame.Low - frame.Close.shift(1)).abs()], axis=1).max(axis=1)
         live_atr = true_range.ewm(alpha=1 / 14, adjust=False, min_periods=14).mean().iloc[-1]
-        self.assertAlmostEqual(tech['atr14'], round(float(live_atr), 2))
+        self.assertAlmostEqual(tech['atr14'], round(float(live_atr), 6))
 
     def test_short_history_leaves_windowed_values_unavailable(self):
         closes = np.linspace(10.0, 12.0, 30)
@@ -160,7 +169,7 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
             write_history(tmpdir, 'FAST', dates, np.linspace(100.0, 200.0, 300))
             write_history(tmpdir, 'SLOW', dates, np.linspace(100.0, 110.0, 300))
             stocks = gen.load_stock_sessions(Path(tmpdir), ['FAST', 'SLOW'], spy, [dates[-1].date()])
-        payload = gen.build_session_payload(dates[-1].date(), stocks, {}, '2026-11-21', {})
+        payload = gen.build_session_payload(dates[-1].date(), stocks, {}, '2026-11-21', {}, NO_RULES)
         ratings = {row['symbol']: row['rsRating'] for row in payload['stocks']}
         self.assertEqual(ratings, {'FAST': 99, 'SLOW': 1})
         self.assertFalse(any('rsRsi' in row for row in payload['stocks']))
@@ -176,7 +185,7 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
             for symbol in ('AAPL', 'MSFT', 'OLDCO'):  # OLDCO: an orphan CSV of a renamed or delisted company
                 write_history(tmpdir, symbol, dates, np.linspace(10.0, 20.0, 30))
             stocks = gen.load_stock_sessions(Path(tmpdir), symbols + ['AAPL'], spy, [dates[-1].date()])
-        payload = gen.build_session_payload(dates[-1].date(), stocks, {}, '2026-11-21', {})
+        payload = gen.build_session_payload(dates[-1].date(), stocks, {}, '2026-11-21', {}, NO_RULES)
         self.assertEqual(sorted(row['symbol'] for row in payload['stocks']), ['AAPL', 'MSFT'])
         self.assertEqual(payload['totalStocks'], 2)
         self.assertIn('survivorshipBias', payload['pointInTimeCoverage'])
@@ -244,11 +253,57 @@ class GenerateHistoricalSnapshotsUsTests(unittest.TestCase):
             ]}).encode()))
             self.assertEqual(gen.load_reported_earnings(root), {'AAPL': ['2024-05-02']})
 
+    def test_filter_values_come_from_the_live_engine_without_a_market_cap_floor(self):
+        dates = nyse_sessions('2023-01-03', 300)
+        session = dates[-11].date()  # later bars exist and must not be read
+        spy = pd.DataFrame({'Date': dates, 'Close': np.linspace(100.0, 110.0, 300)})
+        closes = {'UP': np.linspace(50.0, 100.0, 300), 'PENNY': np.linspace(0.101, 0.143, 300)}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            for symbol, values in closes.items():
+                frame = frame_of(values, highs=values * 1.01, lows=values * 0.99, opens=values)
+                frame.insert(0, 'Date', dates)
+                frame.to_csv(Path(tmpdir) / f'{symbol}.csv', index=False)
+            stocks = gen.load_stock_sessions(Path(tmpdir), list(closes), spy, [session])
+            rules = gen.load_stock_rules(Path(tmpdir), stocks, spy, [session], {})
+        payload = gen.build_session_payload(session, stocks, {}, '2026-11-21', {}, rules)
+        json.dumps(payload, allow_nan=False)
+        rows = {row['symbol']: row for row in payload['stocks']}
+        up = rows['UP']
+        history = pd.Series(closes['UP'][:-10])
+        self.assertAlmostEqual(up['metrics']['ema21'], history.ewm(span=21, adjust=False).mean().iloc[-1])
+        self.assertEqual(up['metrics']['CONSECUTIVE_UP_DAYS'], 289)
+        self.assertGreater(up['metrics']['RELATIVE_STRENGTH'], 0)
+        self.assertEqual(up['ema20'], up['metrics']['ema20'])
+        # A scan is answered without the unknown market cap; one that needs it stays unanswered.
+        self.assertIs(up['presetMatches']['lib-stage-two'], True)
+        self.assertIsNone(up['presetRuleMatches']['lib-garp'])
+        self.assertIs(rows['PENNY']['presetMatches']['lib-stage-two'], False)  # below the $5 floor
+        self.assertGreater(rows['PENNY']['close'], rows['PENNY']['metrics']['ema20'])  # not rounded to cents
+        self.assertAlmostEqual(up['distAthPct'], 0.99)  # positive below the high, as live
+        self.assertEqual(up['sector'], 'Unclassified')
+
+    def test_a_zero_price_in_the_history_leaves_only_its_values_unavailable(self):
+        dates = nyse_sessions('2023-01-03', 300)
+        session = dates[-1].date()
+        spy = pd.DataFrame({'Date': dates, 'Close': np.linspace(100.0, 110.0, 300)})
+        for sessions_back, field in ((5, 'return5'), (1, 'gapPct')):
+            closes = np.linspace(1.0, 2.0, 300)
+            closes[-1 - sessions_back] = 0.0
+            with tempfile.TemporaryDirectory() as tmpdir:
+                write_history(tmpdir, 'ZERO', dates, closes)
+                stocks = gen.load_stock_sessions(Path(tmpdir), ['ZERO'], spy, [session])
+                rules = gen.load_stock_rules(Path(tmpdir), stocks, spy, [session], {})
+            payload = gen.build_session_payload(session, stocks, {}, '2026-11-21', {}, rules)
+            json.dumps(payload, allow_nan=False)
+            metrics = payload['stocks'][0]['metrics']
+            self.assertIsNone(metrics[field])
+            self.assertIsNotNone(metrics['return21'])
+
     def test_row_leaves_non_point_in_time_fields_unavailable(self):
         closes = np.linspace(50.0, 160.0, 260)
         frame = frame_of(closes)
         tech = gen.calculate_technicals_us(frame.Open.values, closes, frame.High.values, frame.Low.values, frame.Volume.values)
-        row = gen.build_stock_row('AAPL', tech, {'name': 'Apple Inc'}, '2024-01-02', None, None)
+        row = gen.build_stock_row('AAPL', tech, {'name': 'Apple Inc'}, '2024-01-02', None, None, NO_RULES['AAPL'][None])
         for key in ('quarterlySales', 'quarterlyEps', 'marketCapCrore', 'shortFloatPct', 'institutionalOwnPct'):
             self.assertIsNone(row[key], key)
         self.assertEqual(row['asOfDate'], '2024-01-02')

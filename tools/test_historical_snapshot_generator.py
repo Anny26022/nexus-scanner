@@ -47,7 +47,7 @@ class TestHistoricalSnapshotGenerator(unittest.TestCase):
         self.assertIn("allTimeLow", tech)
         self.assertGreaterEqual(tech["allTimeHigh"], tech["allTimeLow"])
         self.assertIn("distAthPct", tech)
-        self.assertLessEqual(tech["distAthPct"], 0.0)
+        self.assertGreaterEqual(tech["distAthPct"], 0.0)
         self.assertIn("gapPct", tech)
         self.assertIn("daily_rupee_turnover_50_cr", tech)
         self.assertIsNotNone(tech["daily_rupee_turnover_50_cr"])

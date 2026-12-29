@@ -282,7 +282,8 @@ def calculate_technicals(opens: np.ndarray, closes: np.ndarray, highs: np.ndarra
     # All-Time High / Low
     all_time_high = float(np.max(highs))
     all_time_low = float(np.min(lows))
-    dist_ath_pct = float(((current_close - all_time_high) / all_time_high) * 100.0) if all_time_high > 0 else 0.0
+    # Positive below the high, as the live percent_from_ath.
+    dist_ath_pct = float((1.0 - current_close / all_time_high) * 100.0) if all_time_high > 0 else 0.0
 
     # ADR (20D): Mean of (High - Low) / Close * 100 over last 20 days
     adr20_pct = float(np.mean((highs[-20:] - lows[-20:]) / closes[-20:] * 100.0)) if n >= 20 else float(np.mean((highs - lows) / closes * 100.0))

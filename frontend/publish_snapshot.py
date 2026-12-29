@@ -186,7 +186,7 @@ def _stock_row(task, context, session, presets, default, memo_keys):
         if row.get('allTimeHigh') is None and tv_vals.get('market.all_time_high') is not None:
             row['allTimeHigh'] = tv_vals['market.all_time_high']
             if row.get('close') and row['allTimeHigh'] > 0:
-                row['distAthPct'] = float((row['close'] / row['allTimeHigh'] - 1) * 100)
+                row['distAthPct'] = float((1 - row['close'] / row['allTimeHigh']) * 100)  # positive below it, as percent_from_ath
         if row.get('allTimeLow') is None and tv_vals.get('market.all_time_low') is not None:
             row['allTimeLow'] = tv_vals['market.all_time_low']
         if row.get('return5yPct') is None and tv_vals.get('market.performance_5y_pct') is not None:

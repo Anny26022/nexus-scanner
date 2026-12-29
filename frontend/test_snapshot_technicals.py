@@ -92,6 +92,35 @@ class TechnicalSnapshotTests(unittest.TestCase):
         self.assertIsNone(future['fnoBan'])
         self.assertIsNone(row(self.context,None)['ema20'])
 
+    def test_stock_publication_adds_volume_windows_matching_the_engine(self):
+        default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
+        def metrics(frame):
+            return _stock_row((self.stock,frame,[]),self.context,self.session,{},default,primitive_keys([default]))[0]['metrics']
+        published = metrics(self.frame)
+        for period in (10, 30, 50):
+            result = bridge._leaf_results(bridge._evaluate_expression(self.frame, bridge.translate('VOLUME_VS_AVG',
+                {'avgDays':period,'multiple':0,'withinDays':1}), [], self.context))[0]
+            self.assertAlmostEqual(published[f'rvol{period}'], result['value'], places=6)
+            self.assertIsNone(metrics(self.frame.tail(period))[f'rvol{period}'])
+            self.assertIsNone(metrics(self.frame.assign(Volume=0))[f'rvol{period}'])
+        self.assertEqual(published['avgVolume5'], 1397)   # sessions 1395-1399, today included
+        self.assertEqual(published['avgVolume50'], 1374.5)
+        self.assertIsNone(metrics(self.frame.tail(4))['avgVolume5'])
+        gap = self.frame.assign(Volume=self.frame['Volume'].astype(float))
+        gap.loc[gap.index[-15], 'Volume'] = float('nan')   # inside the 30- and 50-day windows only
+        missing = metrics(gap)
+        self.assertEqual((missing['rvol10'], missing['avgVolume5']), (published['rvol10'], published['avgVolume5']))
+        self.assertEqual([missing[key] for key in ('rvol30', 'rvol50', 'avgVolume50')], [None] * 3)
+
+    def test_a_missing_latest_volume_leaves_the_row_publishable(self):
+        default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
+        frame = self.frame.assign(Volume=self.frame['Volume'].astype(float))
+        frame.loc[frame.index[-1], 'Volume'] = float('nan')
+        row = _stock_row((self.stock,frame,[]),self.context,self.session,{},default,primitive_keys([default]))[0]
+        json.dumps(row, allow_nan=False)
+        self.assertEqual((row['volume'], row['rvol'], row['metrics']['rvol10'], row['metrics']['avgVolume5']), (None,) * 4)
+        self.assertIsNotNone(row['close'])
+
     def test_tradingview_all_time_high_gives_a_positive_distance_below_it(self):
         default = bridge.translate('PRICE_RANGE',{'minPrice':0,'maxPrice':10000})
         close = float(self.frame['Close'].iloc[-1])

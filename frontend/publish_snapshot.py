@@ -152,9 +152,19 @@ def _stock_row(task, context, session, presets, default, memo_keys):
     if aligned:
         last=frame.iloc[-1]
         for field in ('open','high','low','close','volume'):
-            row[field]=float(last[field.title()])
+            value=last[field.title()]
+            row[field]=float(value) if value==value else None   # the history keeps sessions without a volume (NaN)
         avg=frame['Volume'].iloc[-21:-1].mean() if len(frame)>=21 else None
-        row['rvol']=float(last['Volume']/avg) if avg is not None and avg>0 else None
+        row['rvol']=float(last['Volume']/avg) if avg is not None and avg>0 and last['Volume']>=0 else None
+        # Today against the preceding N sessions, as rvol (20) above; the averages for volume trends include today.
+        # As in the engine, a window with a session missing its volume has no value (NaN fails every comparison).
+        volume=frame['Volume']
+        for period in (10,30,50):
+            avg=volume.iloc[-1-period:-1].mean(skipna=False) if len(frame)>period else None
+            metrics[f'rvol{period}']=float(last['Volume']/avg) if avg is not None and avg>0 and last['Volume']>=0 else None
+        for period in (5,50):
+            avg=volume.tail(period).mean(skipna=False) if len(frame)>=period else None
+            metrics[f'avgVolume{period}']=float(avg) if avg is not None and avg>=0 else None
         row['changePct']=float((last['Close']/frame['Close'].iloc[-2]-1)*100) if len(frame)>=2 else None
         for period in (5,21,63,126,252):
             metrics[f'return{period}']=float((last['Close']/frame['Close'].iloc[-1-period]-1)*100) if len(frame)>period else None

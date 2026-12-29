@@ -3,6 +3,8 @@ import {createAiFilterCatalog} from '../api/aiFilterCatalog';
 import {compactCatalog, type CompactParameterSet} from '../../../workers/screener-ai/compactCatalog';
 import {materializeCompilerResult} from '../../../workers/screener-ai/compilerResult';
 import {compileWithFallback, compilerPrompt} from '../../../workers/screener-ai/compiler';
+import {parseMovingAverageRule} from '../data/movingAverageRules';
+import {isAvailableCondition} from '../utils/filterAvailability';
 import {compilationCacheKey, readCompilation, storeCompilation, COMPILATION_CACHE_TTL,
   type CompilationCache} from '../../../workers/screener-ai/compilationCache';
 
@@ -50,6 +52,21 @@ describe('compact compiler context',()=>{
     expect(prompt).toContain('Keep necessary assumptions brief');
     expect(prompt).not.toContain('Return JSON {name,summary');
   });
+  it('documents the allowlisted custom MA comparison syntax',()=>{
+    const prompt=compilerPrompt(catalog);
+    expect(prompt).toContain('PRICE_VS_MAS.rules and CUSTOM_MA_COMPARE.rules accept their e values plus custom LEFT>RIGHT, LEFT<RIGHT or pinch LEFT~PCT~RIGHT');
+    expect(prompt).toContain('EMA_10');
+    expect(prompt).toContain('SMA_200');
+    const rules=['SMA_150>SMA_200','EMA_10~2~EMA_20'];
+    const result=materializeCompilerResult({matchMode:'all',clauses:[{sourceText:'EMA 10 within 2% of EMA 20',status:'EXACT',conditionId:'CUSTOM_MA_COMPARE',parameters:{rules}}]},catalog);
+    expect(result.conditionsMap.ai_0.parameters.rules).toEqual(rules);
+  });
+  it('accepts every moving average type and period it offers',()=>{
+    const def=catalog.find(item=>item.id==='trend_price_vs_ma')!;
+    const values=(id:string)=>def.parameters.find(p=>p.id===id)!.options!.map(option=>option.value);
+    for(const maType of values('maType'))for(const maPeriod of values('maPeriod'))
+      expect(isAvailableCondition({instanceId:'a',conditionId:def.id,parameters:{maType,maPeriod,operator:'above',thresholdPct:2}}),`${maType} ${maPeriod}`).toBe(true);
+  });
 });
 
 describe('local screen presentation',()=>{
@@ -65,6 +82,25 @@ describe('local screen presentation',()=>{
     expect(result.conditionsMap.ai_0.parameters).toEqual({period:14,comparison:'ABOVE',value:25});
     const invalid=materializeCompilerResult({matchMode:'all',clauses:[{...clause,parameters:{comparison:'ABOVE'}}]},catalog);
     expect(invalid.conditionsMap).toEqual({});
+  });
+  it('accepts validated custom MA-vs-MA comparisons from AI output',()=>{
+    const customQuery='10 EMA below 20 EMA';
+    const customRaw={matchMode:'all',clauses:[{sourceText:customQuery,status:'EXACT',conditionId:'PRICE_VS_MAS',parameters:{rules:['EMA_10<EMA_20']}}]};
+    const result=materializeCompilerResult(customRaw,catalog);
+    expect(result.conditionsMap.ai_0.parameters.rules).toEqual(['EMA_10<EMA_20']);
+    expect(result.clauses[0].label).toBe('EMA10 < EMA20');
+    expect(parseMovingAverageRule('EMA_10<EMA_20')).not.toBeNull();
+    const run=vi.fn().mockResolvedValue({response:JSON.stringify(customRaw)});
+    return compileWithFallback(customQuery,catalog,run).then(compiled=>{
+      expect(compiled.conditionsMap.ai_0.parameters.rules).toEqual(['EMA_10<EMA_20']);
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+  });
+  it('rejects mirrored duplicate custom MA comparisons from AI output',()=>{
+    const mirrored={matchMode:'all',clauses:[{sourceText:'above 200 EMA',status:'EXACT',conditionId:'PRICE_VS_MAS',parameters:{rules:['ABOVE_EMA_200','EMA_200<CLOSE']}}]};
+    const result=materializeCompilerResult(mirrored,catalog);
+    expect(result.conditionsMap.ai_0).toBeUndefined();
+    expect(result.clauses[0].status).toBe('UNSUPPORTED');
   });
   it('accepts a complete minimal response without a repair inference',async()=>{
     const run=vi.fn().mockResolvedValue({response:JSON.stringify(raw)});

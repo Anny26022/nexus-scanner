@@ -2,6 +2,7 @@ import type {ActiveCondition, MatchMode} from '../types/screener';
 import {isAvailableCondition} from '../utils/filterAvailability';
 import {explainCondition} from '../utils/nqlParser';
 import {conditionValidationError, isIntegerParameter} from '../utils/conditionValidation';
+import {canonicalMovingAverageRuleKey, parseMovingAverageRule} from '../data/movingAverageRules';
 import {createAiFilterCatalog, type AiFilterDefinition, type AiParameter} from './aiFilterCatalog';
 
 export interface ClauseCompilation {
@@ -89,7 +90,17 @@ export function validateAiScreenResult(raw: unknown, catalog: AiFilterDefinition
       }
     }
     if (Object.keys(parameters).some(key => !def.parameters.some(parameter => parameter.id === key))
-      || def.parameters.some(parameter => !Object.hasOwn(parameters, parameter.id) || !validParameter(parameter, parameters[parameter.id]))) {
+      || def.parameters.some(parameter => {
+        if (!Object.hasOwn(parameters, parameter.id)) return true;
+        if ((def.id === 'PRICE_VS_MAS' || def.id === 'CUSTOM_MA_COMPARE') && parameter.id === 'rules') {
+          const rules = parameters[parameter.id];
+          if (!Array.isArray(rules) || rules.length < 1 || rules.length > 50) return true;
+          const canonicalKeys = rules.map(canonicalMovingAverageRuleKey);
+          return canonicalKeys.some(key => !key) || new Set(canonicalKeys).size !== rules.length
+            || !rules.every(rule => parseMovingAverageRule(rule));
+        }
+        return !validParameter(parameter, parameters[parameter.id]);
+      })) {
       return unsupported('The proposed parameters are not supported by this filter.');
     }
     if (value.isNegated !== undefined && typeof value.isNegated !== 'boolean') return unsupported('Invalid negation.');

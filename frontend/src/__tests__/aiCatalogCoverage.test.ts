@@ -50,6 +50,17 @@ describe('finite enum combinations, multiselect choices and preset eligibility s
     if(expected) expect(result.conditionsMap.ai_0.parameters).toEqual(parameters);
   });
 });
+it('matches the app catalogue of PR 887: 5-day averages, 1M/3M RS, RS divergence and only published windows',()=>{
+  const ids=new Set(catalog.map(d=>d.id));
+  for(const id of ['rs_1month','rs_3month','rs_divergence','CUSTOM_MA_COMPARE','EMA_CROSSOVER']) expect(ids.has(id),id).toBe(true);
+  const windows=(id:string,parameter:string)=>catalog.find(d=>d.id===id)!.parameters.find(p=>p.id===parameter)!.options!.map(o=>o.value);
+  expect(windows('PRICE_VS_SMA','period')).toEqual([5,9,10,20,21,50,150,200]);
+  expect(windows('PRICE_VS_EMA','period')).toEqual([9,10,20,21,50,150,200]); // the 5-day EMA has no published streak
+  expect(windows('VOLUME_VS_AVG','avgDays')).toEqual([20]);
+  expect(windows('AVG_VOLUME_RATIO','recentDays')).toEqual([10,30,60]);
+  expect(windows('AVG_VOLUME_RATIO','baseDays')).toEqual([30,60,90]);
+  expect(Object.keys(compile('PRICE_VS_MAS',{rules:['ABOVE_SMA_5']}).conditionsMap)).toHaveLength(1);
+});
 it('rejects invented taxonomy values and preserves multi-sector arrays',()=>{
   expect(compile('SECTOR',{values:['BANKS','INFORMATION TECHNOLOGY']}).conditionsMap.ai_0.parameters.values).toEqual(choices.SECTOR);
   expect(compile('INDUSTRY',{values:['INVENTED INDUSTRY']}).unsupportedClauses).toHaveLength(1);

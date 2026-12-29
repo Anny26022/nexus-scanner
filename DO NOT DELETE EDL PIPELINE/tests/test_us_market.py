@@ -389,10 +389,11 @@ class BuildTests(unittest.TestCase):
 
     def test_build_falls_back_to_tradingview_when_dhan_stops_before_close_and_refuses_if_tv_stale(self):
         midday = [{**FieldTests.ROW, 'LastTradeTime': '08/12/2026 23:29:58'}]
-        with mock.patch.object(build.dhan, 'fetch_universe', side_effect=[midday, []]), \
-             mock.patch.object(build.tradingview, 'enrich', return_value={'matched': 1, 'current': 0}):
+        with mock.patch.object(build.dhan, 'fetch_universe', side_effect=[midday, [{**FieldTests.ROW, 'Sym': 'SPY'}]]), \
+             mock.patch.object(build.tradingview, 'enrich', return_value={'matched': 1, 'current': 0}) as enrich:
             with self.assertRaises(build.SnapshotNotReady):
                 build.build(Path('/tmp'), now=utc(2026, 12, 9, 1, 30))
+        self.assertEqual([etf['symbol'] for etf in enrich.call_args.kwargs['benchmarks']], ['SPY'])
         # When neither source has high, returns (None, None).
         none = build.stock_record({'close': 90.0}, {'as_of_date': '2026-11-09'}, '2026-11-09')
         self.assertEqual((none['all_time_high'], none['percent_from_ath']), (None, None))

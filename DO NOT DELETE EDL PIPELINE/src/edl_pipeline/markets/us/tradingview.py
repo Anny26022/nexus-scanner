@@ -14,6 +14,7 @@ ADRs are type `dr`, so both types are requested on the four exchanges Dhan lists
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from fetch_advanced_indicators import FIELD_DEFINITIONS
@@ -369,11 +370,15 @@ def canonical(found: dict, record: dict, session: str) -> dict:
     }
 
 
-def enrich(records: list[dict], session: str, *, fetch_response=fetch, now: datetime | None = None) -> dict:
+def enrich(records: list[dict], session: str, *, benchmarks: Sequence[dict] = (), fetch_response=fetch,
+           now: datetime | None = None) -> dict:
     """Attach TradingView values to `records` in place. Any failure is in the report's `error`, which the release
     refuses to publish with (listing dates, index memberships, earnings dates and all-time highs would be missing):
     a failed or incomplete request, or fewer than MIN_MATCHED_SHARE of the records matched (an answer that is not
-    this market's listings). Records matched before the share check keep their values; the build goes on."""
+    this market's listings). Records matched before the share check keep their values; the build goes on.
+
+    `benchmarks` (the index ETFs, which the same scan lists as funds) take only the session's bar and previous close,
+    and are not counted: Yahoo can publish an ETF's bar hours after the close."""
     fetched_at = (now or datetime.now(timezone.utc)).isoformat()
     try:
         found = snapshots(fetch_response(), fetched_at)
@@ -388,9 +393,13 @@ def enrich(records: list[dict], session: str, *, fetch_response=fetch, now: date
         ticker = (values.get('bar') or {}).get('name')
         if ticker:
             by_ticker.setdefault(ticker, []).append(values)
-    for record in records:
+
+    def match(record):
         candidates = by_ticker.get(record.get('symbol')) or []
-        values = found.get(record.get('isin')) or (candidates[0] if len(candidates) == 1 else None)
+        return found.get(record.get('isin')) or (candidates[0] if len(candidates) == 1 else None)
+
+    for record in records:
+        values = match(record)
         if values is None:
             continue
         record.update(canonical(values, record, session))
@@ -398,6 +407,10 @@ def enrich(records: list[dict], session: str, *, fetch_response=fetch, now: date
         record['tradingview_quarters'] = quarters(values)
         matched += 1
         current += values['tradingview_snapshot']['as_of_date'] == session
+    for record in benchmarks:
+        values = match(record)
+        if values is not None:
+            record.update(daily_bar(values, session))
     report = {'matched': matched, 'current': current, 'listed': len(found)}
     if records and matched < len(records) * MIN_MATCHED_SHARE:
         report['error'] = f'TradingView matched {matched} of {len(records)} records'

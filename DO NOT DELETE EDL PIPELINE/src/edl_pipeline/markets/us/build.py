@@ -311,7 +311,7 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
 
     report = {'session': session, 'screenable': len(records), 'listed': len(stock_rows)}
     _progress(started, f'stock list: {len(stock_rows)} listed, {len(records)} screenable, session {session}')
-    report['tradingview'] = tradingview.enrich(records, session)
+    report['tradingview'] = tradingview.enrich(records, session, benchmarks=benchmarks)
     _progress(started, f"TradingView: {report['tradingview'].get('matched')} matched" +
               (f", error {report['tradingview']['error']}" if report['tradingview'].get('error') else ''))
     if dhan_stale_error is not None:

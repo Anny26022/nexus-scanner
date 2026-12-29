@@ -49,6 +49,23 @@ class RecentTests(unittest.TestCase):
             counts = build.update_histories([market.HistoryTests.RECORD], self.root, '2026-11-09', interval=0, workers=1)
         self.assertEqual(counts['appended'], 1)
 
+    def test_a_benchmark_reaches_the_session_before_yahoo_has_its_bar(self):
+        # 2026-12-25 and 12-29: Yahoo had no closing bar for the four ETFs at 07:00 India time, and nothing was published.
+        from edl_pipeline.markets.us import tradingview
+        rows = market.TradingViewTests()
+        response = rows.response(rows.row('AMEX:SPY', 'US78462F1030', exchange='AMEX', type='fund', name='SPY', open=99.0,
+                                          high=101.0, low=98.0, volume=1e6, change_abs=1.0))
+        spy = {'symbol': 'SPY', 'isin': 'US78462F1030', 'security_id': 1, 'close': 100.0}
+        report = tradingview.enrich([], '2026-11-09', benchmarks=[spy], fetch_response=lambda: response)
+        self.assertEqual((report['matched'], report['current']), (0, 0))  # stock coverage does not count benchmarks
+        self.assertNotIn('all_time_high', spy)
+        history.write_bars(self.root / 'SPY.csv', [bar('2026-11-05', 98.0), bar('2026-11-06', 99.0)])
+        with mock.patch.object(build.requests, 'get', mock.Mock(side_effect=AssertionError('Yahoo is not asked'))), \
+             mock.patch.object(dhan, 'post', mock.Mock(side_effect=AssertionError('Dhan is not asked'))):
+            counts = build.update_histories([spy], self.root, '2026-11-09', interval=0, workers=1)
+        self.assertEqual(counts['appended'], 1)
+        self.assertEqual([(b['date'], b['close']) for b in history.read_bars(self.root / 'SPY.csv')][-1], ('2026-11-09', 100.0))
+
     def test_history_progress_is_printed_every_so_many_stocks_and_at_the_end(self):
         import io
         from contextlib import redirect_stdout

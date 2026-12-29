@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from io import StringIO
 from urllib.parse import urljoin
 
@@ -95,16 +95,46 @@ def latest_delivery_file(report_payload: dict) -> dict:
     return max(candidates, key=lambda item: parse_nse_date(item["tradingDate"]))
 
 
+def _clean_archive_session(session: requests.Session | None = None) -> requests.Session:
+    archive_session = requests.Session() if session is None else session
+    archive_session.cookies.clear()
+    archive_session.headers.pop("Referer", None)
+    archive_session.headers.update({"User-Agent": NSE_HEADERS["User-Agent"], "Accept": "text/csv,text/plain,*/*"})
+    return archive_session
+
+
 def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple[dict, list[dict], list[dict]]:
     """Download one official file for both daily OHLCV and delivery data."""
+    own_session = session is None
     session = session or requests.Session()
     session.headers.update(NSE_HEADERS)
-    reports = session.get(NSE_DAILY_REPORTS_URL, timeout=30)
-    reports.raise_for_status()
-    descriptor = latest_delivery_file(reports.json())
-    url = urljoin(descriptor["filePath"].rstrip("/") + "/", descriptor["fileActlName"])
-    response = session.get(url, timeout=60)
-    response.raise_for_status()
+    url = file_name = as_of_date = response = None
+    try:
+        reports = session.get(NSE_DAILY_REPORTS_URL, timeout=30)
+        reports.raise_for_status()
+        descriptor = latest_delivery_file(reports.json())
+        file_name = descriptor["fileActlName"]
+        url = urljoin(descriptor["filePath"].rstrip("/") + "/", file_name)
+        as_of_date = parse_nse_date(descriptor["tradingDate"])
+        response = session.get(url, timeout=60)
+        response.raise_for_status()
+    except requests.RequestException:
+        archive_session = _clean_archive_session(None if own_session else session)
+        today_ist = datetime.now(timezone(timedelta(hours=5, minutes=30))).date()
+        for offset in range(8):
+            candidate = today_ist - timedelta(days=offset)
+            if candidate.weekday() >= 5:
+                continue
+            file_name = f"sec_bhavdata_full_{candidate.strftime('%d%m%Y')}.csv"
+            url = HISTORICAL_FILE_URL.format(date=candidate.strftime("%d%m%Y"))
+            res = archive_session.get(url, timeout=60)
+            if res.status_code == 404:
+                continue
+            res.raise_for_status()
+            response = res
+            break
+        if response is None:
+            raise RuntimeError(f"No NSE full bhavcopy found on nsearchives.nseindia.com near {today_ist.isoformat()}")
     rows = list(csv.DictReader(StringIO(response.content.decode("utf-8-sig"))))
     delivery_records = [item for row in rows if (item := normalize_row(row))]
     ohlcv_records = [item for row in rows if (item := normalize_ohlcv_row(row))]
@@ -112,9 +142,9 @@ def fetch_latest_full_bhavcopy(session: requests.Session | None = None) -> tuple
         raise RuntimeError(f"NSE full bhavcopy contained no usable records: {url}")
     return {
         "source": "NSE daily full bhavcopy and security deliverable data",
-        "file_name": descriptor["fileActlName"],
+        "file_name": file_name,
         "file_url": url,
-        "as_of_date": parse_nse_date(descriptor["tradingDate"]),
+        "as_of_date": as_of_date or ohlcv_records[0]["date"],
     }, delivery_records, ohlcv_records
 
 
@@ -133,8 +163,7 @@ def fetch_delivery_history_by_date(from_date: str, to_date: str, session: reques
     start, end = date.fromisoformat(from_date), date.fromisoformat(to_date)
     if start > end:
         raise ValueError("from_date must not be after to_date")
-    session = session or requests.Session()
-    session.headers.update(NSE_HEADERS)
+    session = _clean_archive_session(session)
     records, skipped = [], []
     current = start
     while current <= end:
@@ -153,7 +182,7 @@ def fetch_delivery_history_by_date(from_date: str, to_date: str, session: reques
 def fetch_delivery_file_for_date(session_date: date, session: requests.Session) -> list[dict] | None:
     """Fetch one dated bulk file; ``None`` means NSE did not publish one."""
     url = HISTORICAL_FILE_URL.format(date=session_date.strftime("%d%m%Y"))
-    response = session.get(url, timeout=60)
+    response = _clean_archive_session(session).get(url, timeout=60)
     if response.status_code == 404:
         return None
     response.raise_for_status()
@@ -163,7 +192,7 @@ def fetch_delivery_file_for_date(session_date: date, session: requests.Session) 
 def fetch_ohlcv_file_for_date(session_date: date, session: requests.Session) -> list[dict]:
     """Fetch official prices for one session; never turn missing data into candles."""
     url = HISTORICAL_FILE_URL.format(date=session_date.strftime("%d%m%Y"))
-    response = session.get(url, headers=NSE_HEADERS, timeout=60)
+    response = _clean_archive_session(session).get(url, timeout=60)
     response.raise_for_status()
     rows = [item for row in csv.DictReader(StringIO(response.content.decode("utf-8-sig")))
             if (item := normalize_ohlcv_row(row)) and item['date'] == session_date.isoformat()]

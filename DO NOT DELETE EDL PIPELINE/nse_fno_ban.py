@@ -8,10 +8,11 @@ from urllib.parse import urljoin
 
 import requests
 
-from nse_delivery import NSE_HEADERS
+from nse_delivery import NSE_HEADERS, _clean_archive_session
 
 
 NSE_DAILY_FO_REPORTS_URL = "https://www.nseindia.com/api/daily-reports?key=FO"
+NSE_ARCHIVE_FO_BAN_URL = "https://nsearchives.nseindia.com/content/fo/fo_secban.csv"
 FNO_BAN_FILE_KEY = "FO-SEC-BAN"
 
 
@@ -53,21 +54,31 @@ def parse_symbols(text):
 
 
 def fetch_latest_fno_ban(session=None):
+    own_session = session is None
     session = session or requests.Session()
     session.headers.update(NSE_HEADERS)
-    reports = session.get(NSE_DAILY_FO_REPORTS_URL, timeout=30)
-    reports.raise_for_status()
-    descriptor = latest_fno_ban_file(reports.json())
-    url = urljoin(descriptor["filePath"].rstrip("/") + "/", descriptor["fileActlName"])
-    response = session.get(url, timeout=30)
+    published_on = None
+    try:
+        reports = session.get(NSE_DAILY_FO_REPORTS_URL, timeout=30)
+        reports.raise_for_status()
+        descriptor = latest_fno_ban_file(reports.json())
+        file_name = descriptor["fileActlName"]
+        url = urljoin(descriptor["filePath"].rstrip("/") + "/", file_name)
+        published_on = _date(descriptor["tradingDate"])
+        response = session.get(url, timeout=30)
+    except requests.RequestException:
+        archive_session = _clean_archive_session(None if own_session else session)
+        file_name = "fo_secban.csv"
+        url = NSE_ARCHIVE_FO_BAN_URL
+        response = archive_session.get(url, timeout=30)
     response.raise_for_status()
     trade_date, symbols = parse_report(response.content.decode("utf-8-sig"))
     return {
         "source": "NSE daily F&O Security in Ban Period report",
         "available": True,
-        "file_name": descriptor["fileActlName"],
+        "file_name": file_name,
         "file_url": url,
-        "published_on": _date(descriptor["tradingDate"]),
+        "published_on": published_on or trade_date,
         "trade_date": trade_date,
         "symbols": symbols,
     }

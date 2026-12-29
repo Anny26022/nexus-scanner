@@ -1,12 +1,13 @@
 import type { ActiveCondition, ExpressionNode, ScreenerRunRequest, ScreenerRunResponse, StockRow } from '../types/screener';
 import {etfGroup, isEtfCondition} from '../data/etfFields';
-import { PRESET_CATALOG, RANK_KIND, RECIPES, recipeUsesExtended, type RecipeGroup } from '../data/presetCatalog';
+import { PRESET_CATALOG, RANK_KIND, RECIPES, RECIPE_ELIGIBILITY, recipeUsesEarnings, recipeUsesExtended, type RecipeGroup } from '../data/presetCatalog';
 import nativeConditions from '../data/nativeConditions.json';
 import { PRESET_ELIGIBILITY, presetEligibilityTargets, hasCustomPresetEligibility } from '../data/presetEligibility';
 import { snapshotFundamentals } from '../data/snapshotFundamentals';
 import technicalConfigurations from '../data/snapshotTechnicals.json';
-import { MOVING_AVERAGE_RULES } from '../data/movingAverageRules';
+import { EMA_STREAK_PERIODS, MA_COMPARISON_PERIODS as maPeriods, parseMovingAverageRule } from '../data/movingAverageRules';
 import { isExtendedCondition, extendedFilterGroups, extendedMetrics } from '../data/extendedMetrics';
+import { earningsPredicate, isEarningsCondition } from './earningsConditions';
 
 const presetIds = new Set(PRESET_CATALOG.map(preset => preset.id));
 
@@ -40,7 +41,12 @@ export interface Snapshot {
 }
 type Predicate = (s: SnapshotStock) => Truth;
 /** Cross-sectional answers one stock cannot give alone; absent when only checking support. */
-interface Context { leaders: (metric: string, topPct: number, eligible: Predicate, key: string) => ReadonlySet<string> }
+interface Context {
+  leaders: (metric: string, topPct: number, eligible: Predicate, key: string) => ReadonlySet<string>;
+  /** Ranked across the whole market, whichever universe is being screened. */
+  rsPercentiles: (metric: string) => ReadonlyMap<string, number>;
+  market?: string;
+}
 /** Library eligibility floors as one test; skipped floors (null) always pass. */
 interface Eligibility { test: Predicate; key: string }
 const nativeDefaults = new Map(nativeConditions.map(def => [def.id,
@@ -75,8 +81,22 @@ const band = (value: unknown) => {
   return numeric && Number.isFinite(Number(numeric)) ? String(Number(numeric)) : null;
 };
 const extraFundamentalFields = Object.fromEntries(snapshotFundamentals.map(metric => [metric.value, metric.field]));
-export const SNAPSHOT_MA_PERIODS = [9,10,20,21,50,150,200];
-const maPeriods = SNAPSHOT_MA_PERIODS;
+/** A stock's moving average, e.g. `sma50`. The snapshot carries the 5-day ones only in its published metrics block. */
+const movingAverage = (s: SnapshotStock, field: string, session: string) =>
+  number(s.metrics[field]) ?? publishedValue(s, `technicals.${field}`, session);
+/**
+ * Each RS-rated stock's 1-99 percentile on one return horizon, as build_rs_ratings ranks it. The pipeline ranks returns
+ * relative to one benchmark, which gives the same order as ranking the returns themselves.
+ */
+function rsPercentiles(stocks: SnapshotStock[], session: string, metric: string): Map<string, number> {
+  const rated = stocks.filter(s => s.historyAligned && s.asOfDate === session && number(s.rsRating) != null && number(s.metrics[metric]) != null)
+    .sort((a, b) => a.metrics[metric]! - b.metrics[metric]!);
+  let lower = 0;
+  return new Map(rated.map((s, i) => {
+    if (i && s.metrics[metric] !== rated[i - 1].metrics[metric]) lower = i;
+    return [s.symbol, Math.floor(1 + 98 * lower / Math.max(1, rated.length - 1) + 0.5)];
+  }));
+}
 
 function leaf(c: ActiveCondition, session: string, context?: Context): Predicate | null {
   const p = c.parameters;
@@ -106,6 +126,13 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
   }
   let fn: Predicate;
   let metadata = false;
+  if (isEarningsCondition(c.conditionId)) {
+    const earnings = earningsPredicate(c.conditionId, p, session, Date.now(), context?.market);
+    if (!earnings) return null;
+    // Published facts, read on the session's row (a live row keeps them and counts one session on).
+    const checked: Predicate = s => s.asOfDate === session ? earnings(s) : null;
+    return c.isNegated ? s => { const v = checked(s); return v == null ? null : !v; } : checked;
+  }
   const config = technicalConfigurations.find(config => config.id === c.conditionId);
   if (config) {
     if (Object.entries(config.fixed).some(([key, value]) => typeof value === 'boolean' ? p[key] !== value : String(p[key]) !== String(value))) return null;
@@ -124,21 +151,39 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
     return c.isNegated ? s => { const value = checked(s); return value == null ? null : !value; } : checked;
   }
   switch (c.conditionId) {
-    case 'PRICE_VS_MAS': {
+    case 'PRICE_VS_MAS':
+    case 'CUSTOM_MA_COMPARE': {
       if (!Array.isArray(p.rules) || !p.rules.length || new Set(p.rules).size !== p.rules.length) return null;
-      const rules = p.rules.map((value: unknown) => MOVING_AVERAGE_RULES.find(rule => rule.value === value));
+      const rules = p.rules.map(parseMovingAverageRule);
       if (rules.some(rule => !rule)) return null;
+      const readOperand = (s: SnapshotStock, field: string) => field === 'close' ? number(s.close) : movingAverage(s, field, session);
       fn = s => combine(rules.map(rule => {
-        const average = number(s.metrics[rule!.field]), close = number(s.close);
-        return average == null || close == null ? null : rule!.above ? close > average : close < average;
+        const left = readOperand(s, rule!.leftField), right = readOperand(s, rule!.rightField);
+        if (left == null || right == null) return null;
+        if (rule!.op === '~') return right === 0 ? null : Math.abs((left - right) / right) * 100 <= rule!.pct!;
+        return rule!.op === '>' ? left > right : left < right;
       }), true);
+      break;
+    }
+    case 'EMA_CROSSOVER': {
+      const period = Number(p.period);
+      const withinDays = Number(p.withinDays);
+      const side = p.comparison;
+      if (!EMA_STREAK_PERIODS.includes(period) || !Number.isInteger(withinDays) || withinDays < 1 || withinDays > 30 || !['ABOVE', 'BELOW'].includes(side)) {
+        return null;
+      }
+      fn = s => {
+        const valid = number(s.metrics[`emaValid${period}`]);
+        const run = number(s.metrics[`ema${side === 'ABOVE' ? 'Above' : 'Below'}Run${period}`]);
+        return valid == null || run == null || valid < 2 ? null : run >= 1 && run <= withinDays && valid > run;
+      };
       break;
     }
     case 'PRICE_VS_EMA': case 'trend_persistent_momentum': {
       const period = c.conditionId === 'PRICE_VS_EMA' ? Number(p.period) : 20;
       const days = Number(c.conditionId === 'PRICE_VS_EMA' ? p.persistDays : p.minDaysAboveEMA);
       const side = c.conditionId === 'PRICE_VS_EMA' ? p.comparison : 'ABOVE';
-      if (!maPeriods.includes(period) || !Number.isInteger(days) || days < 1 || !['ABOVE','BELOW'].includes(side)) return null;
+      if (!EMA_STREAK_PERIODS.includes(period) || !Number.isInteger(days) || days < 1 || !['ABOVE','BELOW'].includes(side)) return null;
       fn = s => {
         const valid = number(s.metrics[`emaValid${period}`]);
         return valid == null || valid < days ? null : compare(s.metrics[`ema${side === 'ABOVE' ? 'Above' : 'Below'}Run${period}`], 'ABOVE', days);
@@ -211,7 +256,7 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
         : !['SMA','EMA'].includes(kind) || periods.length < 2 || new Set(periods).size !== periods.length
           || periods.some(period => !maPeriods.includes(period))) return null;
       fn = s => {
-        const values = periods.map(period => number(s.metrics[`${kind.toLowerCase()}${period}`]));
+        const values = periods.map(period => movingAverage(s, `${kind.toLowerCase()}${period}`, session));
         if (values.some(value => value == null) || (p.priceAbove && number(s.close) == null)) return null;
         return values.slice(1).every((value, index) => values[index]! > value!)
           && (!p.priceAbove || s.close > values[0]!);
@@ -219,22 +264,21 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
     }
     case 'mom_rvol': fn = s => between(s.rvol, p.minRvol, p.maxRvol); break;
     case 'VOLUME_VS_AVG':
-      if (p.avgDays !== 20 || p.withinDays !== 1) return null;
+      if (Number(p.avgDays) !== 20 || Number(p.withinDays) !== 1) return null;
       fn = s => compare(s.rvol, 'ABOVE', p.multiple); break;
     case 'trend_price_vs_ma': {
       if (!['SMA','EMA'].includes(p.maType) || !maPeriods.includes(Number(p.maPeriod))) return null;
       fn = s => {
-        const ma = number(s.metrics[`${p.maType.toLowerCase()}${p.maPeriod}`]);
+        const ma = movingAverage(s, `${p.maType.toLowerCase()}${p.maPeriod}`, session);
         if (ma == null || number(s.close) == null) return null;
         if (p.operator === 'within_pct') return Math.abs((s.close/ma-1)*100) <= p.thresholdPct;
-        if (p.maType === 'EMA') return compare(s.metrics[`ema${p.operator === 'above' ? 'Above' : 'Below'}Run${p.maPeriod}`], 'ABOVE', 1);
         return p.operator === 'above' ? s.close > ma : s.close < ma;
       }; break;
     }
     case 'PRICE_VS_SMA':
-      if (p.persistDays !== 1 || !maPeriods.includes(Number(p.period))) return null;
+      if (Number(p.persistDays) !== 1 || !maPeriods.includes(Number(p.period))) return null;
       fn = s => {
-        const ma = number(s.metrics[`sma${p.period}`]);
+        const ma = movingAverage(s, `sma${p.period}`, session);
         return ma == null || number(s.close) == null ? null : p.comparison === 'ABOVE' ? s.close > ma : s.close < ma;
       }; break;
     case 'mom_return': {
@@ -302,14 +346,29 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
       };
       break;
     }
-    // A stock's percentage return is not its cross-sectional RS percentile.
-    case 'rs_1month': case 'rs_3month': return null;
+    // A stock's percentage return is not its cross-sectional RS percentile, so rank it first.
+    case 'rs_1month': case 'rs_3month': {
+      let ratings: ReadonlyMap<string, number> | undefined;
+      fn = s => {
+        ratings ??= context?.rsPercentiles(c.conditionId === 'rs_1month' ? 'return21' : 'return63');
+        return compare(ratings?.get(s.symbol), 'ABOVE', p.minRsRating);
+      }; break;
+    }
+    // The pipeline's own reading (scanner_bridge.translate): ahead of the Nifty 50 over 60 days, well below the 52-week high.
+    case 'rs_divergence': {
+      const parts = [
+        {conditionId:'RELATIVE_STRENGTH', parameters:{benchmark:'NIFTY_50', overDays:60, comparison:'ABOVE', pct:p.minRsVsNifty}},
+        {conditionId:'PCT_FROM_52W_HIGH', parameters:{comparison:'ABOVE', pct:p.minBelowHigh}},
+      ].map(part => leaf({instanceId:c.instanceId, ...part}, session));
+      if (parts.some(part => part == null)) return null;
+      fn = s => combine(parts.map(part => part!(s)), true); break;
+    }
     case 'MA_CONVERGENCE': {
       const periods = String(p.periods ?? '').split(',').map(value=>Number(value.trim()));
       if (p.withinDays !== 1 || !['EMA','SMA'].includes(p.maType) || periods.length < 2
           || new Set(periods).size !== periods.length || periods.some(period=>!maPeriods.includes(period))) return null;
       fn = s => {
-        const values = periods.map(period=>number(s.metrics[`${p.maType.toLowerCase()}${period}`]));
+        const values = periods.map(period=>movingAverage(s, `${p.maType.toLowerCase()}${period}`, session));
         if (values.some(value=>value === null) || !s.close || s.close <= 0) return null;
         const averages = values as number[];
         const spread = (Math.max(...averages) - Math.min(...averages)) / s.close * 100;
@@ -320,8 +379,8 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
     default: {
       const recipe = RECIPES.get(c.conditionId);
       if (recipe) {
-        // Library recipes share the pipeline scans' eligibility floors, editable the same way.
-        const targets = presetEligibilityTargets(p);
+        // Library recipes share the pipeline scans' eligibility floors, editable the same way; a recipe may set its own.
+        const targets = presetEligibilityTargets({...RECIPE_ELIGIBILITY.get(c.conditionId), ...p});
         if (!targets) return null;
         const eligibility = eligibilityOf(targets, session);
         const predicate = compileRecipe(recipe, session, context, eligibility);
@@ -396,7 +455,7 @@ function compile(node: ExpressionNode, session: string, coverage: Coverage, cont
 function needsExpandedMetrics(node: ExpressionNode): boolean {
   if (node.type === 'group') return node.children.some(needsExpandedMetrics);
   const {conditionId:id, parameters:p} = node.condition;
-  if (technicalConfigurations.some(config => config.id === id) || ['PRICE_VS_MAS','PRICE_VS_EMA','trend_persistent_momentum'].includes(id)) return true;
+  if (technicalConfigurations.some(config => config.id === id) || ['PRICE_VS_MAS','CUSTOM_MA_COMPARE','PRICE_VS_EMA','EMA_CROSSOVER','trend_persistent_momentum'].includes(id)) return true;
   if (id === 'MA_STACK') return p.maType === 'EMA' || list(p.periods).map(Number).some(period => ![10,20,50,200].includes(period));
   if (id === 'trend_ma_stack') return p.stackOrder !== '10_above_20_above_50';
   if (id === 'trend_price_vs_ma') return p.maType === 'EMA' || ![10,20,50,200].includes(Number(p.maPeriod));
@@ -409,9 +468,9 @@ export function supportsSnapshotCondition(condition: ActiveCondition): boolean {
 }
 
 /** The top slice of a universe by a published metric, among current stocks that pass the scan's eligibility. */
-function rankContext(universe: SnapshotStock[], session: string): Context {
+function rankContext(universe: SnapshotStock[], session: string, market?: string, marketStocks = universe): Context {
   const cache = new Map<string, Set<string>>();
-  return {leaders(metric, topPct, passes, eligibilityKey) {
+  return {market, rsPercentiles: metric => rsPercentiles(marketStocks, session, metric), leaders(metric, topPct, passes, eligibilityKey) {
     const key = `${metric}:${topPct}:${eligibilityKey}`;
     let kept = cache.get(key);
     if (!kept) {
@@ -466,7 +525,7 @@ export function screenSnapshot(data: Snapshot, request: ScreenerRunRequest, allR
     const announcementSymbols = request.announcementSymbols ? new Set(request.announcementSymbols) : null;
     const candidates = universe.filter(s => !announcementSymbols || announcementSymbols.has(s.symbol));
     const coverage: Coverage = {};
-    const predicate = compile(request.expressionTree, data.asOfDate, coverage, rankContext(universe, data.asOfDate));
+    const predicate = compile(request.expressionTree, data.asOfDate, coverage, rankContext(universe, data.asOfDate, data.market, data.stocks));
     if (!predicate) return null;
     const rows = candidates.filter(s => predicate(s) === true && number(s.close) != null);
     const diagnostics: ScreenerRunResponse['unavailableDiagnostics'] = [];
@@ -510,9 +569,12 @@ export function screenSnapshot(data: Snapshot, request: ScreenerRunRequest, allR
 /** Today's mainboard matches for every library scan, so the library can show which ones are live. */
 export function scanCounts(data: Snapshot): Record<string, number> {
   const current = data.stocks.filter(s => number(s.close) != null);
-  const context = rankContext(current, data.asOfDate);
+  const context = rankContext(current, data.asOfDate, data.market);
+  // A snapshot from before the earnings facts shipped has no answer for the Earnings scans, not a count of zero.
+  const hasEarnings = current.some(s => s.earnings);
   return Object.fromEntries(PRESET_CATALOG.flatMap(scan => {
     if (recipeUsesExtended(scan.id) && data.extendedMetricsVersion !== 1) return [];
+    if (!hasEarnings && recipeUsesEarnings(scan.id)) return [];
     const predicate = leaf({instanceId: scan.id, conditionId: scan.id, parameters: {}}, data.asOfDate, context);
     return predicate ? [[scan.id, current.reduce((total, s) => total + Number(predicate(s) === true), 0)]] : [];
   }));

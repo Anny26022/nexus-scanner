@@ -9,7 +9,7 @@ import { NEXUS_CONDITION_CATALOG } from '../data/conditionCatalog';
 import { PRESET_CATALOG, RECIPES } from '../data/presetCatalog';
 import type { ConditionDef } from '../types/screener';
 import { presetEligibilitySummary } from '../data/presetEligibility';
-import { MOVING_AVERAGE_RULES } from '../data/movingAverageRules';
+import { parseMovingAverageRule } from '../data/movingAverageRules';
 
 const UNITS: Record<string, string> = {d: 'days', p: 'periods', pp: 'pts', x: '×'};
 
@@ -72,10 +72,17 @@ export function explainCondition(condition: ActiveCondition): {
       explanation = `${p.overDays}-session return ${p.comparison === 'BELOW' ? '≤' : '≥'} ${p.comparison === 'BELOW' ? -Math.abs(p.pct) : p.pct}%`;
       break;
     case 'PRICE_VS_MAS':
+    case 'CUSTOM_MA_COMPARE':
       explanation = (Array.isArray(p.rules) ? p.rules : []).map((value: string) => {
-        const rule = MOVING_AVERAGE_RULES.find(rule => rule.value === value);
-        return rule ? `Close ${rule.above ? '>' : '<'} ${rule.field.toUpperCase()}` : `Unknown MA rule (${value})`;
+        const rule = parseMovingAverageRule(value);
+        if (!rule) return `Unknown MA rule (${value})`;
+        const left = rule.leftField === 'close' ? 'Close' : rule.leftField.toUpperCase();
+        const right = rule.rightField === 'close' ? 'Close' : rule.rightField.toUpperCase();
+        return rule.op === '~' ? `${left} within ${rule.pct}% of ${right}` : `${left} ${rule.op} ${right}`;
       }).join(' AND ');
+      break;
+    case 'EMA_CROSSOVER':
+      explanation = `Price crossed ${p.comparison === 'BELOW' ? 'below' : 'above'} ${p.period} EMA ${Number(p.withinDays) === 1 ? 'today' : `within ${p.withinDays} sessions`}`;
       break;
     case 'INDICATOR_COMPARE':
       explanation = `${p.leftIndicator}(${p.leftPeriod}${p.leftOffset ? `, offset ${p.leftOffset}` : ''}) ${String(p.op).replaceAll('_', ' ')} ${p.rightIndicator ? `${p.rightIndicator}(${p.rightPeriod}${p.rightOffset ? `, offset ${p.rightOffset}` : ''})` : p.rightValue}${p.withinDays > 1 ? ` within ${p.withinDays} sessions` : ''}`;

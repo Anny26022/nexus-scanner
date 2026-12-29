@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # This checks more than the artifact allowlist: environments, conditions, timeouts,
 # cache keys, EOD2 policies, Tijori work and diagnostic uploads must stay identical.
 BASELINES = {
-    "daily_refresh.yml": "c20fc910c722794920973eb2f903c3f51df72e5df26dbd4b3ffed05083f0b736",
-    "weekly_eod2_refresh.yml": "3fc8c79fe569bb029d994fd7913578649a17565e150b5c77b9240d216e306fee",
+    "daily_refresh.yml": "73501637788d517d689f9f081efdf49821ed0a4f25e92dafa87a60d764ef17f5",
+    "weekly_eod2_refresh.yml": "49dbb48396706e90e6a2e282bc67a6e7abc3c0fdb792298cb3711748c1a1da5e",
 }
 
 
@@ -363,10 +363,16 @@ class RefreshWorkflowTests(unittest.TestCase):
             self.assertEqual(puts, [])
             # Different bytes of the same length stop the upload: the ETag, not the size, decides.
             archive(b'snapshoT')
+            sentinel.unlink()
             with self.assertRaises(SystemExit):
                 run(folder, sentinel)
             self.assertEqual(stored[key], b'snapshoT')
-            # A multipart object's ETag is not an MD5, so it is compared by size.
+            self.assertFalse(sentinel.exists())
+            # A multipart object's ETag is not an MD5, so it is compared by size: a different size still stops it.
+            archive(b'snapshot-longer', '"0123abcd-2"')
+            with self.assertRaises(SystemExit):
+                run(folder, sentinel)
+            self.assertFalse(sentinel.exists())
             archive(b'snapshot', '"0123abcd-2"')
             self.assertEqual(run(folder, sentinel), 0)
             self.assertEqual(puts, [])

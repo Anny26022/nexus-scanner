@@ -14,6 +14,7 @@ ADRs are type `dr`, so both types are requested on the four exchanges Dhan lists
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from datetime import datetime, timezone
 
 from fetch_advanced_indicators import FIELD_DEFINITIONS
@@ -369,7 +370,7 @@ def canonical(found: dict, record: dict, session: str) -> dict:
     }
 
 
-def enrich(records: list[dict], session: str, *, benchmarks: list[dict] = (), fetch_response=fetch,
+def enrich(records: list[dict], session: str, *, benchmarks: Sequence[dict] = (), fetch_response=fetch,
            now: datetime | None = None) -> dict:
     """Attach TradingView values to `records` in place. Any failure is in the report's `error`, which the release
     refuses to publish with (listing dates, index memberships, earnings dates and all-time highs would be missing):

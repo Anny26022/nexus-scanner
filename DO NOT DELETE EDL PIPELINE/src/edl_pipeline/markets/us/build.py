@@ -140,7 +140,7 @@ def all_stock_metrics(paths: list[Path]) -> list[dict]:
         try:
             with ProcessPoolExecutor(max_workers=workers, mp_context=get_context('spawn')) as pool:
                 return list(pool.map(stock_metrics, paths, chunksize=16))
-        except (OSError, BrokenProcessPool) as error:
+        except (OSError, NotImplementedError, BrokenProcessPool) as error:
             print(f'Metrics pool unavailable ({error}); continuing in one process.', flush=True)
     return [stock_metrics(path) for path in paths]
 

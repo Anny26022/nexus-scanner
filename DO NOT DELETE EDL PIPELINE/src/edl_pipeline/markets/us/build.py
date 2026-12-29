@@ -12,12 +12,14 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import shutil
 import threading
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from multiprocessing import get_context
 from pathlib import Path
 
 import pandas as pd
@@ -121,6 +123,39 @@ def stock_metrics(path: Path) -> dict:
     for period in (20, 50, 100):
         result[f'turnover{period}'] = round(float(traded.tail(period).mean()) / AMOUNT_UNIT, 4) if len(frame) >= period else None
     return result
+
+
+def _worker_count(stocks: int, most: int) -> int:
+    """Processes for a per-stock computation: 0 (in this process) for a small build or a single core."""
+    cores = os.cpu_count() or 1
+    return min(most, cores) if stocks >= 64 and cores > 1 else 0
+
+
+def all_stock_metrics(paths: list[Path]) -> list[dict]:
+    """`stock_metrics` of every file, in the order given, on every core."""
+    workers = _worker_count(len(paths), 4)
+    if not workers:
+        return [stock_metrics(path) for path in paths]
+    with ProcessPoolExecutor(max_workers=workers, mp_context=get_context('spawn')) as pool:
+        return list(pool.map(stock_metrics, paths, chunksize=16))
+
+
+def write_breadth(root: Path, rows: list[dict], generated_at: str):
+    """The index histories and market breadth, from the stored price histories alone."""
+    _write_json(root / 'mainboard_scanx_data.json', rows)
+    methodology_path = root / 'breadth_methodology.json'
+    _write_json(methodology_path, {**json.loads(resource_path('breadth_methodology.json').read_text()), **BREADTH_FLOORS})
+    methodology = load_methodology(methodology_path)
+    generate_all_index_history(
+        index_rows=[{'Symbol': symbol, 'IndexName': name} for symbol, name in BENCHMARKS.items()],
+        indices_dir=root / 'indices_ohlcv_data', output_path=root / 'all_indices_history_v2.json',
+        output_sessions=methodology.output_sessions, rounding_digits=methodology.rounding_digits, generated_at=generated_at)
+    generate_market_breadth(
+        universe_rows=rows, ohlcv_dir=root / 'ohlcv_data', index_csv=root / 'indices_ohlcv_data' / f'{BENCHMARK}.csv',
+        methodology=methodology, output_path=root / 'market_breadth_v2.json', snapshot_path=root / 'breadth_universe_snapshot.json',
+        generated_at=generated_at, preparation_workers=_worker_count(len(rows), 3))
+    for name in ('all_indices_history_v2.json', 'market_breadth_v2.json'):
+        _compress(root / name)
 
 
 def stock_record(record: dict, metrics: dict, session: str, thematic: dict | None = None,
@@ -347,7 +382,10 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
         report['history'] = update_histories(records, root / 'ohlcv_data', session, interval=interval, workers=workers,
                                              started=started)
         report['benchmarks'] = update_histories(benchmarks, root / 'indices_ohlcv_data', session, interval=interval, workers=1)
-        _progress(started, f"benchmarks done: {report['benchmarks']}")
+        _progress(started, f"benchmarks done: {report['benchmarks']}; building breadth")
+        # Breadth reads only the histories, now complete, so it need not wait for the news and page fetches.
+        write_breadth(root, rows, now.isoformat())
+        _progress(started, 'breadth done')
         report['stock_pages'] = pages.result()
         report['news'] = articles.result()
         report['filings'] = sec.result()
@@ -361,24 +399,7 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
         if (history.read_bars(symbol_csv_path(root / 'indices_ohlcv_data', symbol)) or [{'date': ''}])[-1]['date'] < session)
     quarterly, histories = [], {}
     report['statements'] = statements.enrich(records, root, quarterly, histories)
-    _progress(started, 'statements done; building breadth')
-
-    _write_json(root / 'mainboard_scanx_data.json', rows)
-    methodology_path = root / 'breadth_methodology.json'
-    _write_json(methodology_path, {**json.loads(resource_path('breadth_methodology.json').read_text()), **BREADTH_FLOORS})
-    methodology = load_methodology(methodology_path)
-    generated_at = now.isoformat()
-    generate_all_index_history(
-        index_rows=[{'Symbol': symbol, 'IndexName': name} for symbol, name in BENCHMARKS.items()],
-        indices_dir=root / 'indices_ohlcv_data', output_path=root / 'all_indices_history_v2.json',
-        output_sessions=methodology.output_sessions, rounding_digits=methodology.rounding_digits, generated_at=generated_at)
-    generate_market_breadth(
-        universe_rows=rows, ohlcv_dir=root / 'ohlcv_data', index_csv=root / 'indices_ohlcv_data' / f'{BENCHMARK}.csv',
-        methodology=methodology, output_path=root / 'market_breadth_v2.json', snapshot_path=root / 'breadth_universe_snapshot.json',
-        generated_at=generated_at, preparation_workers=0)
-    for name in ('all_indices_history_v2.json', 'market_breadth_v2.json'):
-        _compress(root / name)
-    _progress(started, 'breadth done; computing each stock\'s metrics')
+    _progress(started, 'statements done; computing each stock\'s metrics')
 
     thematic_universe = finviz.load_thematic_universe(root / 'us_thematic_universe.json')
     if not thematic_universe:
@@ -386,10 +407,11 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
     ownership_universe = finviz.load_ownership_universe(root / 'us_ownership_universe.json')
     if not ownership_universe:
         ownership_universe = finviz.load_ownership_universe(Path(__file__).parents[4] / 'us_ownership_universe.json')
-    stocks = [stock_record(record, stock_metrics(symbol_csv_path(root / 'ohlcv_data', record['symbol'])), session,
+    stored = [(record, path) for record in records if (path := symbol_csv_path(root / 'ohlcv_data', record['symbol'])).exists()]
+    stocks = [stock_record(record, metrics, session,
                            thematic=thematic_universe.get(record['symbol']),
                            ownership=ownership_universe.get(record['symbol']))
-              for record in records if symbol_csv_path(root / 'ohlcv_data', record['symbol']).exists()]
+              for (record, _), metrics in zip(stored, all_stock_metrics([path for _, path in stored]))]
     _write_json(root / 'all_stocks_fundamental_analysis.json', stocks, compress=True)
     # Sector and industry breadth (the Market page), by India's own function; it reads India's display columns.
     analytics = generate_analytics([{**stock, 'Sector': stock.get('sector'), 'Basic Industry': stock.get('industry'),

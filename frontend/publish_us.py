@@ -69,7 +69,8 @@ def chart_objects(root, session):
     # A benchmark without history is left out rather than published as an empty chart.
     histories = {symbol: path for symbol in CHART_INDEXES
                  if (path := root / 'indices_ohlcv_data' / f'{symbol}.csv').is_file() and path.stat().st_size > 0}
-    if build_chart_artifacts.main(root, histories) != 0:
+    # The announcement cache is not part of the state carried between runs (tools/us_state.py), so none is written.
+    if build_chart_artifacts.main(root, histories, cache_announcements=False) != 0:
         raise RuntimeError('US chart objects were not built')
     chart_root = root / 'chart_artifacts'
     return chart_root, chart_revision(chart_root, session)
@@ -545,18 +546,19 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         # Served next to the pointer when published locally; R2 replaces these with the bucket's addresses below.
         manifest.update(schemaVersion=7, chartRevision=chart_release,
                         dataIndexUrl=f'/data/revisions/{revision}/data-index.json', objectUrlTemplate='/data/objects/{hash}.json.gz')
-        local_objects = output / 'objects'
-        local_objects.mkdir(parents=True, exist_ok=True)
-        for file in (chart_root / 'objects').glob('*.json.gz'):
-            # As India's: an existing object must hold its own hash; a new one is copied whole, then renamed.
-            target = local_objects / file.name
-            if target.exists():
-                if file_digest(target) != file.stem.removesuffix('.json'):
-                    raise RuntimeError(f'Local immutable object content mismatch: {target}')
-            else:
-                temporary = target.with_name(target.name + '.tmp')
-                shutil.copyfile(file, temporary)
-                temporary.replace(target)
+        if not enabled():  # an R2 release uploads them from chart_root and never reads a local copy
+            local_objects = output / 'objects'
+            local_objects.mkdir(parents=True, exist_ok=True)
+            for file in (chart_root / 'objects').glob('*.json.gz'):
+                # As India's: an existing object must hold its own hash; a new one is copied whole, then renamed.
+                target = local_objects / file.name
+                if target.exists():
+                    if file_digest(target) != file.stem.removesuffix('.json'):
+                        raise RuntimeError(f'Local immutable object content mismatch: {target}')
+                else:
+                    temporary = target.with_name(target.name + '.tmp')
+                    shutil.copyfile(file, temporary)
+                    temporary.replace(target)
     if rotation_hash:
         manifest['rotationHistoryObject'] = rotation_hash
         # Served next to the pointer when published locally; R2 replaces it with the bucket's address below.

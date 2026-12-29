@@ -4,6 +4,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -13,7 +14,7 @@ for path in (ROOT / "src", ROOT, ROOT / "tests"):
     if str(path) not in sys.path:
         sys.path.insert(0, str(path))
 
-from edl_pipeline.markets.us import build, dhan, fields, history  # noqa: E402
+from edl_pipeline.markets.us import build, calendar, dhan, fields, history  # noqa: E402
 import test_us_market as market  # noqa: E402 (the module, so its tests are not collected twice)
 from test_us_market import bar, utc  # noqa: E402
 
@@ -35,6 +36,14 @@ class RecentTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
+
+    def test_metrics_computed_on_several_cores_match_one_process_in_order(self):
+        days = [day.isoformat() for day in (date(2026, 9, 1) + timedelta(days=n) for n in range(70)) if calendar.is_nyse_session_day(day)]
+        paths = [self.root / f'S{n}.csv' for n in range(70)]
+        for n, path in enumerate(paths):
+            history.write_bars(path, [bar(day, 10.0 + n + i % 7) for i, day in enumerate(days)])
+        with mock.patch.object(build.os, 'cpu_count', return_value=2):
+            self.assertEqual(build.all_stock_metrics(paths), [build.stock_metrics(path) for path in paths])
 
     def test_recent_bars_come_from_yahoo_only(self):
         from datetime import date

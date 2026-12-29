@@ -272,9 +272,10 @@ def _chart_worker_counts(cpus, symbols):
     return candles, announcements
 
 
-def main(root=None, extra_histories=None) -> int:
+def main(root=None, extra_histories=None, *, cache_announcements=True) -> int:
     """Build the chart objects for `root` (India's by default). `extra_histories` maps further symbols to their
-    price files: another market's benchmark ETFs, which are not in its stock artifact."""
+    price files: another market's benchmark ETFs, which are not in its stock artifact. `cache_announcements=False` skips the
+    announcement cache, for a root that does not carry it to the next run."""
     root = Path(root or BASE_DIR)
     stocks = _artifact(root, "all_stocks_fundamental_analysis.json", [])
     if not isinstance(stocks, list) or not stocks:
@@ -319,7 +320,8 @@ def main(root=None, extra_histories=None) -> int:
     workers, announcement_workers = _chart_worker_counts(cpus, len(tasks))
     with ThreadPoolExecutor(max_workers=1, thread_name_prefix='announcements') as background:
         announcement = background.submit(_timed_announcements, filing_history, objects, symbols, as_of,
-                                          cache=root / 'filing_history_data/object_cache', workers=announcement_workers)
+                                          cache=root / 'filing_history_data/object_cache' if cache_announcements else None,
+                                          workers=announcement_workers)
         candle_started = time.perf_counter()
         if cpus > 1 and len(tasks) >= 32:
             chart_objects.update(_parallel_chart_objects(tasks, workers, announcement))

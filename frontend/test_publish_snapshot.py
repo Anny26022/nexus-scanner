@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 import pandas as pd
 import scanner_bridge as bridge
-from packed_snapshot import compact
+from packed_snapshot import compact, snapshot_stocks
 from publish_snapshot import publish, delivery_lookback
 from session_history import archive_daily_snapshot, register_session
 from scanner_cache import ScannerCache
@@ -372,6 +372,20 @@ class SnapshotPublicationTests(unittest.TestCase):
             self.assertEqual(row['diiChangePctQoq'],2.25)
             self.assertNotEqual(first['revision'],second['revision'])
             self.assertEqual(original.read_bytes(),original_bytes)
+
+    def test_stock_rows_carry_their_ipo_issue_price(self):
+        with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):
+            root=Path(folder)/'edl';root.mkdir();output=Path(folder)/'public';self.fixture(root)
+            manifest=publish(root,output)
+            row=json.loads((output/'revisions'/manifest['revision']/'stocks.json').read_text())['stocks'][0]
+            self.assertIsNone(row['ipoIssuePrice'])  # Not in the IPO catalogue: listed without an IPO.
+            with gzip.open(root/'ipo_screener.json.gz','wt') as handle:
+                json.dump({'records':[{'symbol':'TEST','issue_price':90},{'symbol':'OTHER','issue_price':None}],'provider_data':{}},handle)
+            manifest=publish(root,output)
+            row=json.loads((output/'revisions'/manifest['revision']/'stocks.json').read_text())['stocks'][0]
+            self.assertEqual(row['ipoIssuePrice'],90)
+            with gzip.open(output/'revisions'/manifest['revision']/'stocks.packed.json.gz','rt') as handle:
+                self.assertEqual(snapshot_stocks(json.load(handle))[0]['ipoIssuePrice'],90)
 
     def test_same_session_correction_creates_new_revision_and_old_backend_stays_frozen(self):
         with tempfile.TemporaryDirectory() as folder,patch('publish_snapshot.list_presets',return_value=[{'id':'lib-easy-money'}]):

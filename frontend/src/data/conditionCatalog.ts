@@ -2,7 +2,7 @@ import { ConditionDef } from '../types/screener';
 import nativeConditions from './nativeConditions.json';
 import { snapshotFundamentals } from './snapshotFundamentals';
 import technicalConfigurations from './snapshotTechnicals.json';
-import { MOVING_AVERAGE_RULES } from './movingAverageRules';
+import { EMA_STREAK_PERIODS, MA_COMPARISON_PERIODS, MOVING_AVERAGE_RULES } from './movingAverageRules';
 import { etfConditionCatalog } from './etfFields';
 import { extendedConditionCatalog } from './extendedMetrics';
 
@@ -82,11 +82,39 @@ export const ADVANCED_TECHNICAL_CONDITIONS: ConditionDef[] = [
   },
 ];
 
+/** Windows the published snapshot has figures for. Offered as a list: any other number could only switch the filter off. */
+const SNAPSHOT_WINDOWS: Record<string, Record<string, readonly number[]>> = {
+  PRICE_CHANGE_PCT: {overDays:[1,5,21,63,126,252]},
+  ATR_PCT: {period:[14]},
+  ADR_PCT: {lookbackDays:[20]},
+  AVG_TURNOVER: {lookbackDays:[20,30,50,100]},
+  GAP_UP: {withinDays:[1]},
+  GAP_DOWN: {withinDays:[1]},
+  VOLUME_VS_AVG: {avgDays:[20], withinDays:[1]},
+  AVG_VOLUME_RATIO: {recentDays:[10,30,60], baseDays:[30,60,90]},
+  PRICE_VS_EMA: {period:EMA_STREAK_PERIODS},
+  PRICE_VS_SMA: {period:MA_COMPARISON_PERIODS, persistDays:[1]},
+};
+
 export const NEXUS_CONDITION_CATALOG: ConditionDef[] = ([
   {
     id:'PRICE_VS_MAS', label:'Price vs moving averages', category:'trend',
-    description:'Latest close must satisfy every selected comparison (AND). These are current-price comparisons, not persistence or moving-average stack rules. Equality does not count as above or below.',
+    description:'Latest close must be above or below each selected moving average (AND).',
     parameters:[{id:'rules', label:'Moving average comparisons', type:'multiselect', defaultValue:['ABOVE_EMA_10'], options:MOVING_AVERAGE_RULES}],
+  },
+  {
+    id:'CUSTOM_MA_COMPARE', label:'Custom MA & Pinch', category:'trend',
+    description:'Compare any two moving averages or price (>, <, or within % pinch), including mixed EMA and SMA.',
+    parameters:[{id:'rules', label:'Custom MA comparisons', type:'multiselect', defaultValue:['SMA_150>SMA_200'], options:MOVING_AVERAGE_RULES}],
+  },
+  {
+    id:'EMA_CROSSOVER', label:'Fresh EMA crossover', category:'trend',
+    description:'Price crossed above or below the selected EMA today (within 1d) or within the last N sessions.',
+    parameters:[
+      {id:'comparison', label:'Direction', type:'select', defaultValue:'ABOVE', options:[{value:'ABOVE', label:'Crossed above'}, {value:'BELOW', label:'Crossed below'}]},
+      {id:'period', label:'EMA period', type:'select', defaultValue:20, options:[9, 10, 20, 21, 50, 150, 200].map(v => ({value:v, label:`${v} EMA`}))},
+      {id:'withinDays', label:'Within', type:'number', defaultValue:1, min:1, max:30, step:1, unit:'d'},
+    ],
   },
   ...(nativeConditions as ConditionDef[]).map(def => ({
     ...def,
@@ -98,11 +126,7 @@ export const NEXUS_CONDITION_CATALOG: ConditionDef[] = ([
       if (def.id === 'RS_RATING' && parameter.id === 'window') return {
         ...parameter, options:[...(parameter.options ?? []), {value:'FRONT_WEIGHTED', label:'Overall (front-weighted)'}],
       };
-      const periods = def.id === 'PRICE_CHANGE_PCT' && parameter.id === 'overDays' ? [1,5,21,63,126,252]
-        : def.id === 'ATR_PCT' && parameter.id === 'period' ? [14]
-          : def.id === 'ADR_PCT' && parameter.id === 'lookbackDays' ? [20]
-            : def.id === 'AVG_TURNOVER' && parameter.id === 'lookbackDays' ? [20,30,50,100]
-            : ['GAP_UP','GAP_DOWN'].includes(def.id) && parameter.id === 'withinDays' ? [1] : null;
+      const periods = SNAPSHOT_WINDOWS[def.id]?.[parameter.id];
       return periods ? {...parameter, type:'select' as const, defaultValue:periods.includes(Number(parameter.defaultValue))
         ? parameter.defaultValue : periods[0], options:periods.map(value => ({value, label:String(value)}))} : parameter;
     }),
@@ -132,6 +156,7 @@ export const NEXUS_CONDITION_CATALOG: ConditionDef[] = ([
         type: 'select',
         defaultValue: 50,
         options: [
+          { label: '5 Period', value: 5 },
           { label: '10 Period', value: 10 },
           { label: '20 Period', value: 20 },
           { label: '50 Period', value: 50 },
@@ -760,8 +785,32 @@ export const REDUNDANT_CATALOG_CONDITIONS = new Set([
   'liq_market_cap',
 ]);
 
+const TREND_DISPLAY_ORDER = [
+  'PRICE_VS_MAS',
+  'CUSTOM_MA_COMPARE',
+  'MA_STACK',
+  'MA_SLOPE',
+  'PRICE_VS_EMA',
+  'PRICE_VS_SMA',
+  'PCT_DAYS_ABOVE_MA',
+  'EMA_CROSSOVER',
+  'EMA_SHAKEOUT',
+  'SUPERTREND',
+  'ADX',
+  'PERSISTENT_MOMENTUM',
+];
+
+const trendRank = (def: ConditionDef) => {
+  if (def.category !== 'trend') return -1;
+  const idx = TREND_DISPLAY_ORDER.indexOf(def.id);
+  return idx === -1 ? TREND_DISPLAY_ORDER.length : idx;
+};
+
 // Keep internal/saved condition definitions evaluable in NEXUS_CONDITION_CATALOG,
 // but present a clean, non-duplicated catalog to the user.
-export const FILTER_CONDITION_CATALOG = NEXUS_CONDITION_CATALOG.filter(
-  def => !def.id.startsWith('ETF_') && !REDUNDANT_CATALOG_CONDITIONS.has(def.id),
-);
+export const FILTER_CONDITION_CATALOG = NEXUS_CONDITION_CATALOG
+  .filter(def => !def.id.startsWith('ETF_') && !REDUNDANT_CATALOG_CONDITIONS.has(def.id))
+  .sort((a, b) => {
+    if (a.category === 'trend' && b.category === 'trend') return trendRank(a) - trendRank(b);
+    return 0;
+  });

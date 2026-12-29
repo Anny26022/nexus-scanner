@@ -4,7 +4,6 @@ import {FILTER_CONDITION_CATALOG} from '../data/conditionCatalog';
 import {PRESET_CATALOG} from '../data/presetCatalog';
 import {PRESET_ELIGIBILITY} from '../data/presetEligibility';
 import technicalConfigurations from '../data/snapshotTechnicals.json';
-import {SNAPSHOT_MA_PERIODS} from './snapshotScreen';
 import {availableFilterParameters, isAvailableCondition} from '../utils/filterAvailability';
 import {isExtendedCondition} from '../data/extendedMetrics';
 
@@ -25,14 +24,6 @@ export function createAiFilterCatalog(choices?: FilterChoices): AiFilterDefiniti
       if (fixed && Object.hasOwn(fixed,p.id)) {
         const value = fixed[p.id];
         p = {...p,defaultValue:value,type:'select',options:[{value,label:String(value)}]};
-      }
-      if (['PRICE_VS_EMA','PRICE_VS_SMA'].includes(def.id) && p.id === 'period'
-          || def.id === 'AVG_VOLUME_RATIO' && ['recentDays','baseDays'].includes(p.id)) {
-        const periods = def.id === 'AVG_VOLUME_RATIO' ? [10,30,60,90] : SNAPSHOT_MA_PERIODS;
-        p = {...p,type:'select',options:periods.map(value=>({value,label:String(value)}))};
-      }
-      if (def.id === 'PRICE_VS_SMA' && p.id === 'persistDays' || def.id === 'VOLUME_VS_AVG' && ['avgDays','withinDays'].includes(p.id)) {
-        p = {...p,type:'select',options:[{value:p.defaultValue,label:String(p.defaultValue)}]};
       }
       if (def.id === 'RS_RATING' && p.id === 'window' || def.id === 'PE_RATIO' && p.id === 'reportType'
           || def.id === 'FUNDAMENTAL_METRIC' && p.id === 'metric'

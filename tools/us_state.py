@@ -46,7 +46,9 @@ def archive_name(folder):
 
 def pack(directory: Path, mode: str, target: Path):
     """The folder's files as one archive at `target`, written straight to disk."""
-    with tarfile.open(target, mode=mode) as archive:
+    # Level 6, not Python's default 9: about a quarter of the time for a slightly larger archive.
+    options = {'compresslevel': 6} if mode == 'w:gz' else {}
+    with tarfile.open(target, mode=mode, **options) as archive:
         for path in sorted(directory.rglob('*')):
             # A *.tmp is a write a killed run left half-done (history.py writes a temp file, then renames it).
             if path.is_file() and path.suffix != '.tmp':

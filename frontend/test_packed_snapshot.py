@@ -15,7 +15,10 @@ def decode_packed_snapshot(packed):
     stocks = records(packed['stocksTable'])
     for field, nested in packed['nestedTables'].items():
         for position, child in zip(nested['indexes'], records(nested['table'])):
-            stocks[position][field] = child
+            if field == 'extendedValues':
+                stocks[position]['extended']['values'] = child
+            else:
+                stocks[position][field] = child
     return {
         **{key: value for key, value in packed.items() if key not in ('stockEncoding', 'stocksTable', 'nestedTables')},
         'stocks': stocks,
@@ -29,3 +32,18 @@ class PackedSnapshotTests(unittest.TestCase):
         self.assertEqual(pack_snapshot(original), fixture['packed'])
         self.assertEqual(original, fixture['original'])
         self.assertEqual(decode_packed_snapshot(fixture['packed']), original)
+
+    def test_extended_values_are_columnar_and_floats_keep_12_digits(self):
+        original = {'stocks': [
+            {'symbol': 'A', 'close': 165.3416456179655, 'extended': {'exchange': 'NSE', 'values': {'x': 0.1 + 0.2, 'n': None}}},
+            {'symbol': 'B', 'close': 10.05, 'extended': {'exchange': 'BSE', 'values': {'y': 7}}},
+            {'symbol': 'C', 'close': 5},
+        ]}
+        before = copy.deepcopy(original)
+        packed = pack_snapshot(original)
+        self.assertEqual(original, before)
+        self.assertEqual(packed['nestedTables']['extendedValues']['table']['keys'], ['x', 'n', 'y'])
+        expected = copy.deepcopy(original)
+        expected['stocks'][0]['close'] = 165.341645618
+        expected['stocks'][0]['extended']['values']['x'] = 0.3
+        self.assertEqual(decode_packed_snapshot(json.loads(json.dumps(packed))), expected)

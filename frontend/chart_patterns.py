@@ -15,9 +15,18 @@ SCRIPT = f'''
 import {{ text }} from 'node:stream/consumers';
 import {{ findChartPatterns }} from {json.dumps(DETECTOR.as_uri())};
 const stocks = JSON.parse(await text(process.stdin));
-console.log(JSON.stringify(stocks.map(([open, high, low, close]) =>
-  findChartPatterns({{open, high, low, close, length: close.length}}).map(({{id}}) => id))));
+console.log(JSON.stringify(stocks.map(([open, high, low, close, earlierHigh]) =>
+  findChartPatterns({{open, high, low, close, length: close.length, earlierHigh}}).map(({{id}}) => id))));
 '''
+
+
+def earlier_high(row, high):
+    """The highest high before the bars the detector reads, or None where the all-time high is unknown."""
+    record = row.get('allTimeHigh')
+    if record is None or len(high) == 0:
+        return None
+    older = record if record > 1.001 * high.tail(BARS).max() else high[:-BARS].max()
+    return float(older) if older == older else 0
 
 
 def add_chart_patterns(rows, frame_of):
@@ -25,8 +34,9 @@ def add_chart_patterns(rows, frame_of):
     for the next refresh, so a failure here never holds back the release."""
     current = [row for row in rows if row.get('historyAligned')]
     # A missing price travels as null, which the detector rejects.
-    bars = [[[None if value != value else float(value) for value in frame[column]] for column in COLUMNS]
-            for frame in (frame_of(row['symbol']).tail(BARS) for row in current)]
+    bars = [[*([None if value != value else float(value) for value in frame[column].tail(BARS)] for column in COLUMNS),
+             earlier_high(row, frame['High'])]
+            for row, frame in ((row, frame_of(row['symbol'])) for row in current)]
     try:
         done = subprocess.run(['node', '--input-type=module', '-e', SCRIPT], input=json.dumps(bars), text=True,
                               capture_output=True, timeout=120)

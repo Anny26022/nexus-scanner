@@ -759,7 +759,6 @@
     "horizon": "Swing",
     "description": "Two straight inside days inside an uptrend.",
     "aka": [
-      "NR7",
       "coil",
       "compression",
       "Inside Bar"
@@ -1705,7 +1704,7 @@
   {
     "id": "lib-relative-weakness",
     "name": "Relative Weakness",
-    "category": "Reversals",
+    "category": "Momentum & Leadership",
     "horizon": "Swing",
     "description": "Lagging the index by 15 points and printing new lows.",
     "aka": [
@@ -1996,7 +1995,7 @@
   {
     "id": "lib-fresh-ipo-base",
     "name": "Fresh IPO Base",
-    "category": "Regime & Universe",
+    "category": "Bases & Contraction",
     "horizon": "Positional",
     "description": "A recent listing building its first real base.",
     "aka": [

@@ -773,5 +773,411 @@
         }
       ]
     }
+  },
+  {
+    "id": "scan-pattern-cup-handle",
+    "name": "Cup and Handle",
+    "category": "Chart Patterns",
+    "horizon": "Positional",
+    "description": "A rounded cup, then a shallow dip from its right rim, with price still near that rim.",
+    "aka": [
+      "cup",
+      "cup with handle",
+      "william o'neil",
+      "canslim base"
+    ],
+    "rules": [
+      "Cup of 25 to 130 sessions, 12–35% deep, after an advance of at least 25%",
+      "Right rim within 10% below to 5% above the left one",
+      "Low in the middle half of a rounded cup, not a V",
+      "Handle 15% deep at most, in the upper half of the cup, and price no more than 3% past the rim"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "CUP_HANDLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-cup-no-handle",
+    "name": "Cup Without Handle",
+    "category": "Chart Patterns",
+    "horizon": "Positional",
+    "description": "A rounded cup that closed above its left rim without stopping for a handle.",
+    "aka": [
+      "cup",
+      "saucer",
+      "cup breakout"
+    ],
+    "rules": [
+      "Cup 12–35% deep, after an advance of at least 25%",
+      "Low in the middle half of a rounded cup, not a V",
+      "Closed above the left rim within the last three sessions",
+      "No more than 5% past the rim (more for a volatile stock)"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "CUP_NO_HANDLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-ascending-triangle",
+    "name": "Ascending Triangle",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Higher lows pressing up against a level ceiling, with price still inside.",
+    "aka": [
+      "triangle",
+      "flat top",
+      "rising lows",
+      "wedge"
+    ],
+    "rules": [
+      "Five to nine swing highs and lows on two lines",
+      "Level ceiling, rising floor",
+      "20 to 130 sessions, narrowed to 65% of its start or less",
+      "Latest close still inside"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "ASCENDING_TRIANGLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-descending-triangle",
+    "name": "Descending Triangle",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Lower highs pressing down on a level floor, with price still inside. Often breaks down.",
+    "aka": [
+      "triangle",
+      "flat bottom",
+      "falling highs",
+      "bearish"
+    ],
+    "rules": [
+      "Five to nine swing highs and lows on two lines",
+      "Falling ceiling, level floor",
+      "20 to 130 sessions, narrowed to 65% of its start or less",
+      "Latest close still inside"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "DESCENDING_TRIANGLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-symmetrical-triangle",
+    "name": "Symmetrical Triangle",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Lower highs and higher lows closing in on each other, with price still inside.",
+    "aka": [
+      "triangle",
+      "coil",
+      "pennant",
+      "wedge"
+    ],
+    "rules": [
+      "Five to nine swing highs and lows on two lines",
+      "Falling ceiling, rising floor",
+      "20 to 130 sessions, narrowed to 65% of its start or less",
+      "Latest close still inside"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "SYMMETRICAL_TRIANGLE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-three-weeks-tight",
+    "name": "Three Weeks Tight",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Three closes a week apart at almost the same price, near the high of a strong advance.",
+    "aka": [
+      "3wt",
+      "tight closes",
+      "weekly tight"
+    ],
+    "rules": [
+      "Three closes five sessions apart, each within 1.5% of the one before",
+      "All closes of the two weeks between within 4%",
+      "Follows an advance of at least 25%",
+      "Within 5% of the six-month high"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "THREE_WEEKS_TIGHT"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-ascending-base",
+    "name": "Ascending Base",
+    "category": "Chart Patterns",
+    "horizon": "Positional",
+    "description": "Three pullbacks on the way up, each with a higher high and a higher low.",
+    "aka": [
+      "stair step",
+      "rising base",
+      "higher lows"
+    ],
+    "rules": [
+      "Three pullbacks, each 6–22% deep",
+      "Every high and low at least 1% above the last",
+      "35 to 130 sessions, after an advance of at least 20%"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "ASCENDING_BASE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-base-on-base",
+    "name": "Base on Base",
+    "category": "Chart Patterns",
+    "horizon": "Positional",
+    "description": "A second level base resting on top of the first one.",
+    "aka": [
+      "stacked bases",
+      "second base",
+      "canslim base"
+    ],
+    "rules": [
+      "Two bases of at least 20 sessions, each no more than 20% deep",
+      "Second base holds near the top of the first",
+      "Follows an advance of at least 20%",
+      "Close in the upper half of the second base"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "BASE_ON_BASE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-double-bottom",
+    "name": "Double Bottom",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Two lows at about the same level, then a close above the high between them.",
+    "aka": [
+      "w pattern",
+      "w bottom",
+      "reversal"
+    ],
+    "rules": [
+      "Two lows within 2–4% of each other, 15 to 100 sessions apart",
+      "A rebound of at least 6% between them",
+      "Closed above that rebound's high within the last three sessions"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "DOUBLE_BOTTOM"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-inverse-head-shoulders",
+    "name": "Inverse Head and Shoulders",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "A low between two higher lows, then a close above the line over them.",
+    "aka": [
+      "inverse h&s",
+      "head and shoulders bottom",
+      "ihs",
+      "reversal"
+    ],
+    "rules": [
+      "Head below both shoulders, which are within 4–8% of each other",
+      "20 to 140 sessions from shoulder to shoulder",
+      "Closed above the neckline within the last three sessions"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "INVERSE_HEAD_SHOULDERS"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-blue-sky",
+    "name": "Blue Sky Breakout",
+    "category": "Breakouts",
+    "horizon": "Swing",
+    "description": "Closed above its all-time high in the last three sessions and still holding there, with no old sellers overhead.",
+    "aka": [
+      "all time high breakout",
+      "ath breakout",
+      "new all time high",
+      "no resistance"
+    ],
+    "rules": [
+      "Closed above the all-time high within the last three sessions, and still above it",
+      "No close above the old high for at least a month before that",
+      "No more than 6% past it (more for a volatile stock)",
+      "At least a year of price history"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "BLUE_SKY"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-200-dma-reclaim",
+    "name": "200 DMA Reclaim",
+    "category": "Pullbacks & Reclaims",
+    "horizon": "Positional",
+    "description": "Back above the 200-day average after at least a month under it.",
+    "aka": [
+      "200 day moving average",
+      "200 sma",
+      "200 dma",
+      "trend reversal"
+    ],
+    "rules": [
+      "Closed back above the 200-day average within the last three sessions, and still above it",
+      "At least 20 closes in a row under it before that",
+      "No more than 8% above it"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "RECLAIM_200_DMA"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-narrow-range-7",
+    "name": "Narrow Range 7",
+    "category": "Bases & Contraction",
+    "horizon": "Swing",
+    "description": "Seven quiet sessions side by side, the last with the smallest range of them all.",
+    "aka": [
+      "nr7",
+      "narrowest range",
+      "coil",
+      "tight"
+    ],
+    "rules": [
+      "Smallest daily range of the last seven sessions",
+      "All seven share one band no taller than 1.2 normal days; one high and one low may stick out by half a day",
+      "Counted on finished sessions only"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "NARROW_RANGE_7"
+          }
+        }
+      ]
+    }
   }
 ]

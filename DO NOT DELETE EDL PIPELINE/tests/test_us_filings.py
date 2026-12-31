@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -118,6 +118,16 @@ class FilingsTests(unittest.TestCase):
             counts = filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=answer, interval=0)
             self.assertEqual(counts['index'], f'unavailable: {error}')
             self.assertEqual(self.state()['last_index_day'], last)  # read again next time
+        # A later index does not turn over a week of missing days into holidays.
+        INDEXES['20261119'] = '320193|Apple Inc.|8-K|2026-11-19|x\n'
+        self.addCleanup(INDEXES.clear)
+        self.write_state({'last_index_day': '2026-11-09', 'pending': []})
+        counts = filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=get, interval=0)
+        self.assertEqual((counts['index'], self.state()['last_index_day']), ('unavailable: no daily index since 2026-11-10', '2026-11-09'))
+
+    def test_a_404_is_a_missing_day_too(self):
+        missing = mock.Mock(return_value=mock.Mock(status_code=404, text=''))
+        self.assertEqual(filings.filed_since(date(2026, 11, 18), date(2026, 11, 19), missing, 'agent', lambda: None), (set(), date(2026, 11, 18)))
 
     def test_a_long_gap_resumes_from_yesterday_and_bad_state_counts_as_none(self):
         filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=get, interval=0)

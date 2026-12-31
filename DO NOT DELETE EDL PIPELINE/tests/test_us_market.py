@@ -108,6 +108,11 @@ class DhanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dhan.fetch_universe(post=lambda url, payload: {'code': -1, 'remarks': 'no data found'})
 
+    def test_live_ids_cover_every_listing_and_the_stock_wins_a_shared_symbol(self):
+        etfs = [{'Sym': 'SPY', 'Sid': 10009112}, {'Sym': 'DUP', 'Sid': 1}]
+        stocks = [{'Sym': 'AAPL', 'Sid': '10000025'}, {'Sym': 'DUP', 'Sid': 2}, {'Sym': 'NOID', 'Sid': None}, {'Sid': 3}]
+        self.assertEqual(dhan.live_ids(etfs, stocks), {'SPY': 10009112, 'DUP': 2, 'AAPL': 10000025})
+
     def test_rate_limits_stop_the_run(self):
         response = mock.Mock(status_code=403, url=dhan.HISTORY_URL)
         with self.assertRaises(dhan.Throttled):

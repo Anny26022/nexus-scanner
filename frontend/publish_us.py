@@ -239,11 +239,12 @@ def refuse_older_session(previous, session):
 
 
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
-                 earnings_calendar=False, benchmark=False):
+                 earnings_calendar=False, benchmark=False, dhan_ids=False):
     base = f'/data/revisions/{revision}'
     return {'revision': revision, 'sessionDate': session, 'publishedAt': f'{session}T00:00:00Z', 'schemaVersion': 4,
             **({'earningsCalendarUrl': f'{base}/earnings-calendar.json.gz'} if earnings_calendar else {}),
             **({'benchmarkUrl': f'{base}/benchmark.json.gz'} if benchmark else {}),
+            **({'dhanIdsUrl': f'{base}/dhan-ids.json'} if dhan_ids else {}),
             **({'marketOverviewUrl': f'{base}/market-overview.json.gz'} if market_overview else {}),
             **({'etfDatasetUrl': f'{base}/etfs.json.gz'} if etf_snapshot else {}),
             **({'financialHistoryUrl': f'{base}/financial-history.json.gz',
@@ -528,9 +529,14 @@ def publish_us(root, output=OUTPUT, *, workers=0):
     if benchmark is not None:
         (generation / 'benchmark.json.gz').write_bytes(gzip.compress(
             json.dumps(benchmark, separators=(',', ':'), allow_nan=False).encode(), compresslevel=9, mtime=0))
+    # Symbol -> Dhan id, for the app's live US prices (dhan.live_ids).
+    dhan_ids = source_bytes.get('dhan_ids.json.gz')
+    if dhan_ids is not None:
+        (generation / 'dhan-ids.json').write_bytes(gzip.decompress(dhan_ids))
     manifest = manifest_for(revision, session, len(rows), market_overview=overview is not None,
                             etf_snapshot=etf_bytes is not None, financial_history=bool(histories),
-                            earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None)
+                            earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None,
+                            dhan_ids=dhan_ids is not None)
     if taxonomy:
         taxonomy_bytes = json.dumps(taxonomy, separators=(',', ':'), allow_nan=False).encode()
         (generation / 'theme-classification.json.gz').write_bytes(gzip.compress(taxonomy_bytes, mtime=0))

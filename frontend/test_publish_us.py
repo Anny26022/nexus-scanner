@@ -38,11 +38,13 @@ class PublishUsTests(unittest.TestCase):
         self.assertNotIn('marketOverviewUrl', manifest)
         self.assertNotIn('etfDatasetUrl', manifest)
         self.assertNotIn('financialHistoryUrl', manifest)
+        self.assertNotIn('dhanIdsUrl', manifest)
         base = '/data/revisions/' + 'a' * 64
         self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, market_overview=True)['marketOverviewUrl'],
                          base + '/market-overview.json.gz')
         self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, etf_snapshot=True)['etfDatasetUrl'],
                          base + '/etfs.json.gz')
+        self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, dhan_ids=True)['dhanIdsUrl'], base + '/dhan-ids.json')
         fin_manifest = publish_us.manifest_for('a' * 64, '2026-11-09', 3, financial_history=True)
         self.assertEqual(fin_manifest['financialHistoryUrl'], base + '/financial-history.json.gz')
         self.assertEqual(fin_manifest['financialHistoryUrlTemplate'], base + '/financial-history/{symbol}.json.gz')

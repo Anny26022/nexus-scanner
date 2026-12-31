@@ -441,6 +441,8 @@ def build(root: Path, now: datetime | None = None, *, interval: float = 0.25, wo
     _write_json(root / filings.HISTORY, filings.history(records, root, now.isoformat()), compress=True)
     report['quarterly_rows'] = len(quarterly)
     _write_json(root / 'ipo_screener.json', {'records': []}, compress=True)
+    # Every listing, not only the screenable stocks: watchlists and journals hold ETFs and other share classes too.
+    _write_json(root / 'dhan_ids.json', dhan.live_ids(etf_rows, stock_rows), compress=True)
     _progress(started, 'build done')
     return report
 

@@ -945,7 +945,7 @@
       "weekly tight"
     ],
     "rules": [
-      "Closes five sessions apart within 1.5% of each other",
+      "Three closes five sessions apart, each within 1.5% of the one before",
       "All closes of the two weeks between within 4%",
       "Follows an advance of at least 25%",
       "Within 5% of the six-month high"
@@ -1081,6 +1081,100 @@
           "kind": "CHART_PATTERN",
           "params": {
             "pattern": "INVERSE_HEAD_SHOULDERS"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-blue-sky",
+    "name": "Blue Sky Breakout",
+    "category": "Breakouts",
+    "horizon": "Swing",
+    "description": "Closed above its all-time high in the last three sessions and still holding there, with no old sellers overhead.",
+    "aka": [
+      "all time high breakout",
+      "ath breakout",
+      "new all time high",
+      "no resistance"
+    ],
+    "rules": [
+      "Closed above the all-time high within the last three sessions, and still above it",
+      "That high had stood for at least a month",
+      "No more than 6% past it (more for a volatile stock)",
+      "At least a year of price history"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "BLUE_SKY"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-200-dma-reclaim",
+    "name": "200 DMA Reclaim",
+    "category": "Pullbacks & Reclaims",
+    "horizon": "Positional",
+    "description": "Back above the 200-day average after at least a month under it.",
+    "aka": [
+      "200 day moving average",
+      "200 sma",
+      "200 dma",
+      "trend reversal"
+    ],
+    "rules": [
+      "Closed back above the 200-day average within the last three sessions, and still above it",
+      "At least 20 closes in a row under it before that",
+      "No more than 8% above it"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "RECLAIM_200_DMA"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-narrow-range-7",
+    "name": "Narrow Range 7",
+    "category": "Bases & Contraction",
+    "horizon": "Swing",
+    "description": "Seven quiet sessions side by side, the last with the smallest range of them all.",
+    "aka": [
+      "nr7",
+      "narrowest range",
+      "coil",
+      "tight"
+    ],
+    "rules": [
+      "Smallest daily range of the last seven sessions",
+      "All seven sit in one band no taller than 1.2 normal days",
+      "Counted on finished sessions only"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "NARROW_RANGE_7"
           }
         }
       ]

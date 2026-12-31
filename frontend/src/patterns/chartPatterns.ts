@@ -27,20 +27,27 @@ export const CHART_PATTERNS = [
   {id: 'BASE_ON_BASE', name: 'Base on base'},
   {id: 'DOUBLE_BOTTOM', name: 'Double bottom'},
   {id: 'INVERSE_HEAD_SHOULDERS', name: 'Inverse head and shoulders'},
+  {id: 'BLUE_SKY', name: 'Blue sky breakout'},
+  {id: 'RECLAIM_200_DMA', name: '200 DMA reclaim'},
+  {id: 'NARROW_RANGE_7', name: 'Narrow range 7'},
 ] as const;
 export type ChartPatternId = typeof CHART_PATTERNS[number]['id'];
 
 /** Daily bars, oldest first. */
 export interface PatternBars {
   open: ArrayLike<number>; high: ArrayLike<number>; low: ArrayLike<number>; close: ArrayLike<number>; length: number;
+  /** The highest high before these bars, 0 when they go back far enough. Unknown, no high counts as an all-time one. */
+  earlierHigh?: number | null;
+  /** The last bar is a session still trading, whose range says nothing yet. */
+  forming?: boolean;
 }
 /** A bar index in the given bars, and a price. */
 export type PatternPoint = readonly [bar: number, price: number];
 export interface ChartPattern {
   id: ChartPatternId;
-  /** What to draw: a zigzag, a box, a pole with its flag, a cup or the two sides of a triangle. */
+  /** What to draw: a zigzag, a box, a pole with its flag, a cup, a moving average or the two sides of a triangle. */
   lines: readonly (readonly PatternPoint[])[];
-  /** The high a breakout has to clear, or has just cleared. */
+  /** The level a breakout has to clear, or has just cleared. */
   pivot: PatternPoint;
   /** Depth of the shape in percent; one built from several pullbacks or bases lists each, oldest first. */
   depths: readonly number[];
@@ -347,7 +354,7 @@ function triangle(w: Window): {id: ChartPatternId; found: Found} | null {
   return null;
 }
 
-/** Three closes a week apart within 1.5% of each other, after a 25% advance and near the six-month high. */
+/** Three closes a week apart, each within 1.5% of the one before, after a 25% advance and near the six-month high. */
 function threeWeeksTight(w: Window): Found | null {
   const {end, high, close} = w;
   if (end < 60) return null;
@@ -395,11 +402,14 @@ function fallFrom({high}: Window, before: number, line: (bar: number) => number)
   return -1;
 }
 
+/** The latest `count` swings that end in a low. A high confirmed since may be the breakout's own. */
+const toLastLow = (points: Swing[], count: number) => (points[points.length - 1]?.top ? points.slice(0, -1) : points).slice(-count);
+
 /** Two lows at about one level, and a close above the high between them within the last three sessions. */
 function doubleBottom(w: Window): Found | null {
   const {volatility} = w;
   for (const times of [4, 3, 2]) {
-    const points = swings(w, clamp(times * volatility, 0.03, 0.15)).slice(-3), [first, middle, second] = points;
+    const points = toLastLow(swings(w, clamp(times * volatility, 0.03, 0.15)), 3), [first, middle, second] = points;
     if (points.length < 3 || first.top) continue;
     const bottom = Math.min(first.price, second.price), width = second.at - first.at;
     if (Math.abs(first.price - second.price) > clamp(1.5 * volatility, 0.02, 0.04) * Math.max(first.price, second.price)) continue;
@@ -418,7 +428,7 @@ function doubleBottom(w: Window): Found | null {
 function inverseHeadShoulders(w: Window): Found | null {
   const {end, volatility} = w;
   for (const times of [3, 2]) {
-    const points = swings(w, clamp(times * volatility, 0.025, 0.12)).slice(-5), [left, peak1, head, peak2, right] = points;
+    const points = toLastLow(swings(w, clamp(times * volatility, 0.025, 0.12)), 5), [left, peak1, head, peak2, right] = points;
     if (points.length < 5 || left.top) continue;
     const width = right.at - left.at, balance = (head.at - left.at) / (right.at - head.at);
     if (lowest(w, left.at, end) < head.price || width < 20 || width > 140 || balance < 0.4 || balance > 2.5) continue;
@@ -436,11 +446,55 @@ function inverseHeadShoulders(w: Window): Found | null {
   return null;
 }
 
+/** A close above every earlier high within the last three sessions, still holding, when that high had stood for a month. */
+function blueSky(w: Window, earlierHigh: number): Found | null {
+  const {end, high, close, volatility} = w;
+  if (end < 250) return null;
+  for (let out = end - 2; out <= end; out++) {
+    const last = highestAt(w, 0, out - 1), level = high[last], start = Math.min(last, highestAt(w, 0, out - 20));
+    if (close[out] <= level) continue;
+    if (level <= earlierHigh || close.slice(out - 19, out).some(price => price > high[start])) return null;
+    if (close.slice(out).some(price => price <= level) || close[end] > level * (1 + Math.max(0.06, 2.5 * volatility))) return null;
+    return {lines: [], pivot: [start, level], depths: [depth(level, lowest(w, start, out))]};
+  }
+  return null;
+}
+
+/** Back above the 200-day average within the last three sessions, after at least twenty closes under it. */
+function reclaim200(w: Window): Found | null {
+  const {end, close} = w;
+  if (end < 222) return null;
+  const totals = [0];
+  for (const price of close) totals.push(totals[totals.length - 1] + price);
+  const average = (bar: number) => (totals[bar + 1] - totals[bar - 199]) / 200, under = (bar: number) => close[bar] <= average(bar);
+  let out = end;
+  while (out > end - 3 && !under(out)) out--;
+  let start = ++out;
+  while (start > 199 && under(start - 1)) start--;
+  if (out > end || out - start < 20 || close[end] > 1.08 * average(end)) return null;
+  const from = Math.max(199, end - 45);
+  return {lines: [Array.from({length: end - from + 1}, (_, i): PatternPoint => [from + i, average(from + i)])],
+    pivot: [end, average(end)], depths: [depth(average(out), lowest(w, start, out))]};
+}
+
+/** Seven sessions side by side in one narrow band, the last with the smallest range of them. */
+function narrowRange7(w: Window, end: number): Found | null {
+  const {high, low, close, volatility} = w, start = end - 6, range = (bar: number) => high[bar] - low[bar];
+  if (start < 0 || range(end) <= 0) return null;
+  for (let i = start; i < end; i++) if (range(i) <= range(end)) return null;
+  // One bar may stick out a little at either side.
+  const day = volatility * close[end], tops = high.slice(start, end + 1).sort((a, b) => b - a), lows = low.slice(start, end + 1).sort((a, b) => a - b);
+  if (tops[1] - lows[1] > 1.2 * day || tops[0] - tops[1] > 0.5 * day || lows[1] - lows[0] > 0.5 * day) return null;
+  return {lines: [box(start, end, tops[1], lows[1])], pivot: [highestAt(w, start, end), tops[0]], depths: [depth(tops[1], lows[1])]};
+}
+
 /** Every pattern on the latest bar, in CHART_PATTERNS order. */
 export function findChartPatterns(bars: PatternBars): ChartPattern[] {
   const latest = windowOf(bars);
   if (!latest) return [];
   const {w, offset} = latest, contraction = vcp(w), wedge = triangle(w);
+  let earlierHigh = bars.earlierHigh ?? Infinity;
+  for (let i = 0; i < offset; i++) earlierHigh = Math.max(earlierHigh, bars.high[i]);
   const wedged = (id: ChartPatternId) => wedge?.id === id ? wedge.found : null;
   const found: Record<ChartPatternId, Found | null> = {
     VCP: contraction,
@@ -449,6 +503,7 @@ export function findChartPatterns(bars: PatternBars): ChartPattern[] {
     CUP_HANDLE: cupHandle(w), CUP_NO_HANDLE: cupNoHandle(w), THREE_WEEKS_TIGHT: threeWeeksTight(w), ASCENDING_BASE: ascendingBase(w), BASE_ON_BASE: baseOnBase(w),
     ASCENDING_TRIANGLE: wedged('ASCENDING_TRIANGLE'), DESCENDING_TRIANGLE: wedged('DESCENDING_TRIANGLE'), SYMMETRICAL_TRIANGLE: wedged('SYMMETRICAL_TRIANGLE'),
     DOUBLE_BOTTOM: doubleBottom(w), INVERSE_HEAD_SHOULDERS: inverseHeadShoulders(w),
+    BLUE_SKY: blueSky(w, earlierHigh), RECLAIM_200_DMA: reclaim200(w), NARROW_RANGE_7: narrowRange7(w, bars.forming ? w.end - 1 : w.end),
   };
   const placed = ([bar, price]: PatternPoint): PatternPoint => [bar + offset, price];
   return CHART_PATTERNS.flatMap(({id}) => {

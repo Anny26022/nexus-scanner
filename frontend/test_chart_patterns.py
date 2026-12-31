@@ -40,6 +40,16 @@ class ChartPatternTests(unittest.TestCase):
         add_chart_patterns(rows, frames.get)
         self.assertEqual([row.get('patterns') for row in rows], [['BULL_FLAG'], [], [], None])
 
+    @unittest.skipUnless(node_reads_typescript(), 'needs Node 22.18 or later')
+    def test_a_blue_sky_breakout_clears_the_whole_history(self):
+        breakout = frame((0, 100), (250, 130), (30, 118), (14, 131.5))
+        older = pd.concat([frame((0, 150), (40, 101)), breakout], ignore_index=True)
+        frames = {'RECORD': breakout, 'OLDER_BARS': older, 'OLDER_RECORD': breakout, 'UNKNOWN': breakout}
+        highs = {'RECORD': 132.2, 'OLDER_BARS': 132.2, 'OLDER_RECORD': 180, 'UNKNOWN': None}
+        rows = [{'symbol': symbol, 'historyAligned': True, 'allTimeHigh': highs[symbol]} for symbol in frames]
+        add_chart_patterns(rows, frames.get)
+        self.assertEqual(['BLUE_SKY' in row['patterns'] for row in rows], [True, False, False, False])
+
     def test_a_failure_leaves_the_rows_without_patterns_and_warns(self):
         failures = (FileNotFoundError('node'), subprocess.TimeoutExpired('node', 120))
         answers = (subprocess.CompletedProcess([], 1, '', 'SyntaxError'), subprocess.CompletedProcess([], 0, json.dumps([]), ''))

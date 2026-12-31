@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { findChartPatterns, type ChartPatternId } from '../patterns/chartPatterns';
+import { findChartPatterns, type ChartPatternId, type PatternBars } from '../patterns/chartPatterns';
 
 // The detector's tests, as in the app's chartPatterns.test.ts: this copy is the one the nightly release runs.
 /** Daily bars whose closes run straight between the given [sessions, close] steps, each bar 1% tall. */
@@ -17,7 +17,10 @@ const CONTRACTION: [number, number][] = [[80, 100], [10, 80], [10, 99], [7, 89],
 const CUP: [number, number][] = [[60, 100], [12, 84], [12, 80], [12, 81]];
 const BASE: [number, number][] = [[80, 100], [12, 90], [12, 99], [12, 90], [12, 99], [8, 113]];
 const HEAD = bars(120, [40, 110], [12, 92], [10, 100], [12, 84], [12, 100], [10, 92.5], [10, 101.8]);
-it.each<[ChartPatternId, ReturnType<typeof bars>, ReturnType<typeof bars>]>([
+const RECORD = bars(100, [250, 130], [30, 118], [14, 131.5]);
+const QUIET = bars(90, [60, 100], [8, 100]);
+QUIET.high = QUIET.high.map((value, i) => i === QUIET.length - 1 ? 100.2 : value);
+it.each<[ChartPatternId, PatternBars, PatternBars]>([
   // Pullbacks of 20%, 10% and 4%; then ones that do not shrink.
   ['VCP', bars(60, ...CONTRACTION, [2, 95.5]), bars(60, [80, 100], [10, 80], [10, 99], [10, 80], [10, 98], [10, 80], [4, 90])],
   // The same base two sessions later, against one still well under its pivot.
@@ -49,6 +52,12 @@ it.each<[ChartPatternId, ReturnType<typeof bars>, ReturnType<typeof bars>]>([
   ['DOUBLE_BOTTOM', bars(120, [40, 110], [15, 90], [12, 100], [12, 90.5], [12, 101.5]), bars(120, [40, 110], [15, 90], [12, 100], [12, 90.5], [10, 98])],
   // The middle low is only about 1% below its shoulders.
   ['INVERSE_HEAD_SHOULDERS', HEAD, bars(120, [40, 110], [12, 92], [10, 100], [12, 91], [12, 100], [10, 92.5], [10, 101.8])],
+  // Closed above an old high that is the highest ever, against one with an older, higher record.
+  ['BLUE_SKY', {...RECORD, earlierHigh: 0}, {...RECORD, earlierHigh: 140}],
+  // Twenty-six closes under the 200-day average before the reclaim, against twelve.
+  ['RECLAIM_200_DMA', bars(100, [220, 120], [15, 104], [15, 104], [3, 115]), bars(100, [220, 120], [8, 104], [6, 104], [3, 115])],
+  // The last of seven level sessions is the narrowest, against one as wide as the rest.
+  ['NARROW_RANGE_7', QUIET, bars(90, [60, 100], [8, 100])],
 ])('finds %s where the shape holds and not where it breaks', (id, match, broken) => {
   expect(ids(match)).toContain(id);
   expect(ids(broken)).not.toContain(id);
@@ -63,6 +72,23 @@ it('rejects a head and shoulders one bar of which plunged below the head', () =>
   // The bar is also the highest since the head, so the swings do not see its low.
   const low = HEAD.low.map((value, i) => i === HEAD.length - 21 ? 70 : value);
   expect(ids({...HEAD, low})).not.toContain('INVERSE_HEAD_SHOULDERS');
+});
+
+it('calls no high an all-time one when the record before the bars is unknown', () => {
+  expect(ids(RECORD)).not.toContain('BLUE_SKY');
+  // Bars older than the detector looks at still count.
+  expect(ids({...bars(150, [40, 100], [250, 130], [30, 118], [14, 131.5]), earlierHigh: 0})).not.toContain('BLUE_SKY');
+});
+
+it('waits for a session to end before calling its range the narrowest', () => {
+  expect(ids({...QUIET, forming: true})).not.toContain('NARROW_RANGE_7');
+});
+
+it('keeps a fresh breakout whose first pullback is already a swing of its own', () => {
+  const dip = bars(120, [40, 110], [15, 90], [12, 100], [12, 90.5], [12, 101.5], [1, 101.2]);
+  // The spike and the drop back make a confirmed high after the second low.
+  const spiked = {...dip, high: dip.high.map((value, i) => i === dip.length - 2 ? 115 : value), low: dip.low.map((value, i) => i === dip.length - 1 ? 100.6 : value)};
+  expect(ids(spiked)).toContain('DOUBLE_BOTTOM');
 });
 
 it('compares a Darvas box with the whole year before it, however old the box', () => {

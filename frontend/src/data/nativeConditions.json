@@ -2284,6 +2284,18 @@
           {
             "value": "INVERSE_HEAD_SHOULDERS",
             "label": "Inverse head and shoulders"
+          },
+          {
+            "value": "BLUE_SKY",
+            "label": "Blue sky breakout"
+          },
+          {
+            "value": "RECLAIM_200_DMA",
+            "label": "200 DMA reclaim"
+          },
+          {
+            "value": "NARROW_RANGE_7",
+            "label": "Narrow range 7"
           }
         ]
       }

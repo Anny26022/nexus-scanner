@@ -25,8 +25,7 @@ def earlier_high(row, high):
     record = row.get('allTimeHigh')
     if record is None or len(high) == 0:
         return None
-    # A record the last three sessions did not make still stands above them.
-    older = record if record > 1.001 * high.tail(3).max() else high[:-BARS].max()
+    older = record if record > 1.001 * high.tail(BARS).max() else high[:-BARS].max()
     return float(older) if older == older else 0
 
 

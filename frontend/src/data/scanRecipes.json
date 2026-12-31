@@ -1100,7 +1100,7 @@
     ],
     "rules": [
       "Closed above the all-time high within the last three sessions, and still above it",
-      "That high had stood for at least a month",
+      "No close above the old high for at least a month before that",
       "No more than 6% past it (more for a volatile stock)",
       "At least a year of price history"
     ],
@@ -1163,7 +1163,7 @@
     ],
     "rules": [
       "Smallest daily range of the last seven sessions",
-      "All seven sit in one band no taller than 1.2 normal days",
+      "All seven share one band no taller than 1.2 normal days; one high and one low may stick out by half a day",
       "Counted on finished sessions only"
     ],
     "expression": {

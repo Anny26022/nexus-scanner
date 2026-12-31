@@ -76,6 +76,8 @@ it('rejects a head and shoulders one bar of which plunged below the head', () =>
 
 it('calls no high an all-time one when the record before the bars is unknown', () => {
   expect(ids(RECORD)).not.toContain('BLUE_SKY');
+  // A record from before the bars is the level to clear.
+  expect(findChartPatterns({...RECORD, earlierHigh: 131.4}).find(({id}) => id === 'BLUE_SKY')?.pivot[1]).toBe(131.4);
   // Bars older than the detector looks at still count.
   expect(ids({...bars(150, [40, 100], [250, 130], [30, 118], [14, 131.5]), earlierHigh: 0})).not.toContain('BLUE_SKY');
 });

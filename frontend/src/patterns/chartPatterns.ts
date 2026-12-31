@@ -96,6 +96,14 @@ function drift({close}: Window, from: number, to: number) {
   return late / early;
 }
 
+/** Average true range over the 50 bars to `end`, as a share of the price. */
+function averageRange({high, low, close}: Window, end: number) {
+  let range = 0;
+  const from = Math.max(1, end - 49);
+  for (let i = from; i <= end; i++) range += (Math.max(high[i], close[i - 1]) - Math.min(low[i], close[i - 1])) / close[i - 1];
+  return range / (end - from + 1);
+}
+
 /** The last LOOKBACK bars, or null where prices are missing or the stock barely trades. */
 function windowOf(bars: PatternBars): {w: Window; offset: number} | null {
   const offset = Math.max(0, bars.length - LOOKBACK), end = bars.length - offset - 1;
@@ -110,10 +118,7 @@ function windowOf(bars: PatternBars): {w: Window; offset: number} | null {
   let traded = 0;
   for (let i = Math.max(0, end - 19); i <= end; i++) if (w.high[i] > w.low[i]) traded++;
   if (traded < Math.min(15, end)) return null;
-  let range = 0;
-  const from = Math.max(1, end - 49);
-  for (let i = from; i <= end; i++) range += (Math.max(w.high[i], w.close[i - 1]) - Math.min(w.low[i], w.close[i - 1])) / w.close[i - 1];
-  w.volatility = range / (end - from + 1);
+  w.volatility = averageRange(w, end);
   return w.volatility > 0 ? {w, offset} : null;
 }
 
@@ -446,14 +451,14 @@ function inverseHeadShoulders(w: Window): Found | null {
   return null;
 }
 
-/** A close above every earlier high within the last three sessions, still holding, when that high had stood for a month. */
+/** A close above every earlier high within the last three sessions, still holding, after a month without a close above the old one. */
 function blueSky(w: Window, earlierHigh: number): Found | null {
   const {end, high, close, volatility} = w;
   if (end < 250) return null;
   for (let out = end - 2; out <= end; out++) {
-    const last = highestAt(w, 0, out - 1), level = high[last], start = Math.min(last, highestAt(w, 0, out - 20));
+    const start = highestAt(w, 0, out - 20), level = Math.max(earlierHigh, highest(w, 0, out - 1)), old = Math.max(earlierHigh, high[start]);
     if (close[out] <= level) continue;
-    if (level <= earlierHigh || close.slice(out - 19, out).some(price => price > high[start])) return null;
+    if (close.slice(out - 19, out).some(price => price > old)) return null;
     if (close.slice(out).some(price => price <= level) || close[end] > level * (1 + Math.max(0.06, 2.5 * volatility))) return null;
     return {lines: [], pivot: [start, level], depths: [depth(level, lowest(w, start, out))]};
   }
@@ -479,11 +484,11 @@ function reclaim200(w: Window): Found | null {
 
 /** Seven sessions side by side in one narrow band, the last with the smallest range of them. */
 function narrowRange7(w: Window, end: number): Found | null {
-  const {high, low, close, volatility} = w, start = end - 6, range = (bar: number) => high[bar] - low[bar];
+  const {high, low, close} = w, start = end - 6, range = (bar: number) => high[bar] - low[bar];
   if (start < 0 || range(end) <= 0) return null;
   for (let i = start; i < end; i++) if (range(i) <= range(end)) return null;
   // One bar may stick out a little at either side.
-  const day = volatility * close[end], tops = high.slice(start, end + 1).sort((a, b) => b - a), lows = low.slice(start, end + 1).sort((a, b) => a - b);
+  const day = averageRange(w, end) * close[end], tops = high.slice(start, end + 1).sort((a, b) => b - a), lows = low.slice(start, end + 1).sort((a, b) => a - b);
   if (tops[1] - lows[1] > 1.2 * day || tops[0] - tops[1] > 0.5 * day || lows[1] - lows[0] > 0.5 * day) return null;
   return {lines: [box(start, end, tops[1], lows[1])], pivot: [highestAt(w, start, end), tops[0]], depths: [depth(tops[1], lows[1])]};
 }

@@ -52,6 +52,13 @@ describe('compact compiler context',()=>{
     expect(prompt).toContain('Keep necessary assumptions brief');
     expect(prompt).not.toContain('Return JSON {name,summary');
   });
+  it('offers the library scan a request names, and only that one',()=>{
+    const scans=(text:string)=>[...new Set(compilerPrompt(catalog,text).match(/"lib-[a-z0-9-]+"/g))];
+    expect(scans('find volatility squeeze stocks')).toEqual(['"lib-vcp"']);
+    expect(scans('Strong move quiet pause')).toEqual(['"lib-flags-pennants"']);
+    expect(scans(query)).toEqual([]);
+    expect(scans('vcp stocks').length).toBeGreaterThan(40);
+  });
   it('documents the allowlisted custom MA comparison syntax',()=>{
     const prompt=compilerPrompt(catalog);
     expect(prompt).toContain('PRICE_VS_MAS.rules and CUSTOM_MA_COMPARE.rules accept their e values plus custom LEFT>RIGHT, LEFT<RIGHT or pinch LEFT~PCT~RIGHT');

@@ -270,8 +270,8 @@ Bollinger and Donchian bands (`scanner/indicators.py`).
 The preset library (`frontend/src/data/presetDefinitions.json`, validated by `scanner/presets.py`) has exactly 45
 scans: Persistent Momentum, Easy Money, Relative Strength Leaders, RS Line at New High, Stage 2 Uptrend, Momentum
 Burst, Quiet Strength, 52-Week High Breakout, 20-Day High on Record Volume, Breakout from Tight Base, Pocket Pivot,
-ADX Trend Breakout, Circuit-Safe Breakout, VCP Contraction, Inside Bar Coil, Weekly Inside Bar, Volume Dry-Up Base,
-Flat Base, Horizontal Resistance, Flags & Pennants, Low-ATR Coil, 21 EMA Pullback, 50 EMA Shakeout, Higher-Low
+ADX Trend Breakout, Circuit-Safe Breakout, Volatility Squeeze, Inside Bar Coil, Weekly Inside Bar, Volume Dry-Up Base,
+Tight Range Near High, Horizontal Resistance, "Strong Move, Quiet Pause", Low-ATR Coil, 21 EMA Pullback, 50 EMA Shakeout, Higher-Low
 Pullback, Gap Support Retest, Volume Surge, Highest Volume in 3 Months, Delivery-Backed Accumulation, Sustained
 Accumulation, Unfilled Gap Up, Gap & Go, Gap Down Washout, 52-Week Low Bounce, RS Divergence Turn, Relative Weakness,
 Earnings Growth Momentum, Post-Earnings Drift, Growth at a Fair Price, Revenue & Profit Acceleration, Pre-Earnings

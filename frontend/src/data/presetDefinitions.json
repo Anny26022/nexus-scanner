@@ -691,11 +691,12 @@
   },
   {
     "id": "lib-vcp",
-    "name": "VCP Contraction",
+    "name": "Volatility Squeeze",
     "category": "Bases & Contraction",
     "horizon": "Positional",
     "description": "The range halved against its own base while volume dried up.",
     "aka": [
+      "VCP contraction",
       "VCP",
       "volatility contraction",
       "Minervini",
@@ -894,7 +895,7 @@
   },
   {
     "id": "lib-flat-base",
-    "name": "Flat Base",
+    "name": "Tight Range Near High",
     "category": "Bases & Contraction",
     "horizon": "Positional",
     "description": "Six weeks sideways within 10%, right under the high.",
@@ -942,7 +943,7 @@
   {
     "id": "lib-horizontal-resistance",
     "name": "Horizontal Resistance",
-    "category": "Bases & Contraction",
+    "category": "Chart Patterns",
     "horizon": "Positional",
     "description": "Pressing a ceiling it has been rejected from, not yet closed above.",
     "aka": [
@@ -1003,11 +1004,12 @@
   },
   {
     "id": "lib-flags-pennants",
-    "name": "Flags & Pennants",
+    "name": "Strong Move, Quiet Pause",
     "category": "Bases & Contraction",
     "horizon": "Swing",
     "description": "A sharp pole, then a tight drift that refuses to give it back.",
     "aka": [
+      "flags & pennants",
       "bull flag",
       "pennant",
       "continuation",

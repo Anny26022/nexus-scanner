@@ -13,25 +13,27 @@ import numpy as np
 
 # The longest rule reads 260 sessions (the RS rating); the rest lets the moving averages settle.
 SESSIONS = 300
+# A browser that already holds the history and missed up to this many sessions catches up from a file of only these.
+RECENT_SESSIONS = 10
 PRICE_STEPS = 10_000
 # The engine keeps prices as 32-bit integers: a stock above $214,748 (BRK.A) stays on its published row.
 LARGEST = 2 ** 31 - 1
 PRICES = ('Open', 'High', 'Low', 'Close')
 
 
-def bar_history(symbols, frame_of, session):
-    """The file's bytes. `frame_of(symbol)` gives a stock's daily bars through `session`, or None."""
+def bar_history(symbols, frame_of, session, sessions=SESSIONS):
+    """The file's bytes, for the last `sessions`. `frame_of(symbol)` gives a stock's daily bars through `session`, or None."""
     frames = {}
     for symbol in symbols:
         frame = frame_of(symbol)
         if frame is None or not len(frame):
             continue
-        frame = frame.tail(SESSIONS)
+        frame = frame.tail(sessions)
         # A stock that did not trade on the session cannot be brought forward from it.
         if frame['Date'].iloc[-1].strftime('%Y-%m-%d') != session or frame[list(PRICES)].to_numpy().max() * PRICE_STEPS > LARGEST:
             continue
         frames[symbol] = (frame['Date'].dt.strftime('%Y%m%d').astype(int).to_numpy(), frame)
-    days = sorted({int(day) for held, _ in frames.values() for day in held})[-SESSIONS:]
+    days = sorted({int(day) for held, _ in frames.values() for day in held})[-sessions:]
     position = {day: at for at, day in enumerate(days)}
     stocks = {}
     for symbol, (held, frame) in frames.items():

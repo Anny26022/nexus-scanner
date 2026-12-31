@@ -381,6 +381,10 @@ class BarHistoryTests(unittest.TestCase):
         self.assertEqual([symbol for symbol, stock in data['stocks'].items() if 'd' in stock], ['GAP'])
         self.assertEqual(data['stocks']['GAP']['d'], [0, 2])
         self.assertEqual(data['stocks']['FULL'], {'c': [100_000, 1234, -11_234], 'o': [-5000] * 3, 'h': [10_000] * 3, 'l': [5000] * 3, 'v': [1000, 1001, 1002]})
+        recent = json.loads(gzip.decompress(bar_history(frames, frames.get, '2026-12-30', 2)))
+        self.assertEqual(recent['days'], [20261229, 20261230])
+        self.assertEqual(recent['stocks']['FULL']['c'], [101_234, -11_234])
+        self.assertEqual(recent['stocks']['GAP']['c'], [60_000])
 
 
 if __name__ == '__main__':

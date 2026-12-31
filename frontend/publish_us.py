@@ -35,7 +35,7 @@ from market_overview import benchmark_series, index_closes, market_overview
 from etf_snapshot import build_etf_snapshot, prune_etf_snapshots
 import rotation_history
 import build_chart_artifacts
-from bar_history import bar_history
+from bar_history import RECENT_SESSIONS, bar_history
 from site_data import POINTER_PREFIX, US_SESSIONS, enabled, stored_pointers, upload_pointer, upload_revision
 from chart_publication import ROTATION_PREFIX, R2Store, chart_revision, charts_enabled, file_digest, missing_r2_settings
 from edl_pipeline.scanner.presets import list_presets
@@ -240,13 +240,14 @@ def refuse_older_session(previous, session):
 
 
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
-                 earnings_calendar=False, benchmark=False, dhan_ids=False, bars=False):
+                 earnings_calendar=False, benchmark=False, dhan_ids=False, bars=False, recent_from=None):
     base = f'/data/revisions/{revision}'
     return {'revision': revision, 'sessionDate': session, 'publishedAt': f'{session}T00:00:00Z', 'schemaVersion': 4,
             **({'earningsCalendarUrl': f'{base}/earnings-calendar.json.gz'} if earnings_calendar else {}),
             **({'benchmarkUrl': f'{base}/benchmark.json.gz'} if benchmark else {}),
             **({'dhanIdsUrl': f'{base}/dhan-ids.json'} if dhan_ids else {}),
             **({'barHistoryUrl': f'{base}/bar-history.json.gz'} if bars else {}),
+            **({'recentBarHistoryUrl': f'{base}/bar-history-recent.json.gz', 'recentBarHistoryFrom': recent_from} if recent_from else {}),
             **({'marketOverviewUrl': f'{base}/market-overview.json.gz'} if market_overview else {}),
             **({'etfDatasetUrl': f'{base}/etfs.json.gz'} if etf_snapshot else {}),
             **({'financialHistoryUrl': f'{base}/financial-history.json.gz',
@@ -472,7 +473,9 @@ def publish_us(root, output=OUTPUT, *, workers=0):
     benchmark = benchmark_series(root, source_bytes, session, UNITED_STATES.benchmark, 'S&P 500 (SPY)')
     # Recent daily bars of every stock, for the app's live scans.
     aligned = [row['symbol'] for row in published if row.get('historyAligned')]
-    bars = bar_history(aligned, lambda symbol: cache.frame(root, symbol, session), session) if aligned else None
+    frame_of = lambda symbol: cache.frame(root, symbol, session)
+    bars = bar_history(aligned, frame_of, session) if aligned else None
+    recent_bars = bar_history(aligned, frame_of, session, RECENT_SESSIONS) if aligned else None
     digest = hashlib.sha256(b'market:us')
     digest.update(bars or b'no-bars')
     for name, data in source_bytes.items():
@@ -541,10 +544,12 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         (generation / 'dhan-ids.json').write_bytes(gzip.decompress(dhan_ids))
     if bars is not None:
         (generation / 'bar-history.json.gz').write_bytes(bars)
+        (generation / 'bar-history-recent.json.gz').write_bytes(recent_bars)
     manifest = manifest_for(revision, session, len(rows), market_overview=overview is not None,
                             etf_snapshot=etf_bytes is not None, financial_history=bool(histories),
                             earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None,
-                            dhan_ids=dhan_ids is not None, bars=bars is not None)
+                            dhan_ids=dhan_ids is not None, bars=bars is not None,
+                            recent_from=next(iter(json.loads(gzip.decompress(recent_bars))['days']), None) if recent_bars is not None else None)
     if taxonomy:
         taxonomy_bytes = json.dumps(taxonomy, separators=(',', ':'), allow_nan=False).encode()
         (generation / 'theme-classification.json.gz').write_bytes(gzip.compress(taxonomy_bytes, mtime=0))

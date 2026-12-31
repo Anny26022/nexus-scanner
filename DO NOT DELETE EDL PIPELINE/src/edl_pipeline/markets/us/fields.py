@@ -57,9 +57,9 @@ def _number(value):
 
 
 def security_id(value) -> int | None:
-    """Dhan's Sid as a whole number, sent as a number or as text; None for anything else."""
+    """Dhan's Sid as a positive whole number, sent as a number or as text; None for anything else."""
     number = _number(value)
-    return int(number) if number is not None and number.is_integer() else None
+    return int(number) if number is not None and number > 0 and number.is_integer() else None
 
 
 def _last_trade(value):

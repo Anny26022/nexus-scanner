@@ -36,7 +36,7 @@ from etf_snapshot import build_etf_snapshot, prune_etf_snapshots
 import rotation_history
 import build_chart_artifacts
 from bar_history import RECENT_SESSIONS, bar_history
-from site_data import POINTER_PREFIX, REVISION, US_SESSIONS, enabled, stored_pointers, upload_pointer, upload_revision
+from site_data import POINTER_PREFIX, US_SESSIONS, enabled, stored_pointers, upload_pointer, upload_revision
 from chart_publication import ROTATION_PREFIX, R2Store, chart_revision, charts_enabled, file_digest, missing_r2_settings
 from edl_pipeline.scanner.presets import list_presets
 from edl_pipeline.markets import UNITED_STATES
@@ -56,8 +56,8 @@ ROTATION_BENCHMARKS = {'SPX': 'SPY', 'NDX': 'QQQ', 'DJI': 'DIA', 'RUT': 'IWM'}
 # objects in the shared objects/ prefix; the US keeps its own record of verified objects.
 CHART_INDEXES = ('SPY', 'QQQ', 'DIA', 'IWM')
 US_INVENTORY = 'verified-objects/us-current.txt'
-# The releases that keep their bar history files: the live one, and two for tabs and caches a release behind or a rollback.
-BAR_HISTORY_RELEASES = 3
+# How long a release keeps its bar history files: past the live one's day, for tabs and caches a release behind or a rollback.
+BAR_HISTORY_DAYS = 5
 # India's chart directory fields that US stocks carry (F&O, surveillance, series and circuit bands are India's).
 CHART_DIRECTORY_FIELDS = ('symbol', 'name', 'close', 'changePct', 'marketCapCrore', 'freeFloatPct', 'sector', 'industry', 'listingDate')
 US_ROTATION = rotation_history.RotationMarket(
@@ -417,20 +417,21 @@ def archive_us_session(output, manifest, store=None):
     return entry
 
 
-def prune_bar_histories(store, sessions, live):
-    """Deletes the live scans' bar files (14 MB a release) from releases past the newest BAR_HISTORY_RELEASES.
+def prune_bar_histories(store, live):
+    """Deletes the live scans' two bar files (14 MB a release) from every release older than BAR_HISTORY_DAYS but the live one.
 
-    Only the latest release's are ever read; the rest of an old release stays, as past sessions read it. Five releases
-    back are asked for, so one left by a failed run goes the next day. Never fails a release, which is live by now.
+    Only the latest release's are ever read; the rest of an old release stays, as past sessions read it. Goes by the
+    files' age, not the session list: a second release of one session is not listed, and what a failed run leaves is
+    found by the next. Never fails a release, which is live by now.
     """
-    for revision in [entry['revision'] for entry in sessions[BAR_HISTORY_RELEASES:BAR_HISTORY_RELEASES + 5]]:
-        if revision == live or not REVISION.fullmatch(revision):
-            continue
-        try:
-            # Only the release's own level: financial-history/ below it holds a file for every stock.
-            store.cache_command('delete', store.remote(f'releases/{revision}'), '--include', '/bar-history*.json.gz', '--max-depth', '1')
-        except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            print(f'WARNING: old US bar history not deleted from {revision[:12]}: {error}', flush=True)
+    try:
+        # The first filter that matches decides. The live release can be old itself: an unchanged one published again.
+        # Only each release's own level: financial-history/ below it holds a file for every stock.
+        store.cache_command('delete', store.remote('releases'), '--filter', f'- /{live}/**', '--filter', '+ /*/bar-history.json.gz',
+                            '--filter', '+ /*/bar-history-recent.json.gz', '--filter', '- *',
+                            '--max-depth', '2', '--min-age', f'{BAR_HISTORY_DAYS}d', '--use-server-modtime')
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f'WARNING: old US bar history not deleted: {error}', flush=True)
 
 
 def publish_us(root, output=OUTPUT, *, workers=0):
@@ -650,7 +651,7 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         if session_record:
             upload_pointer(store, output, US_SESSIONS)
         upload_pointer(store, output, POINTER)
-        prune_bar_histories(store, json.loads((output / US_SESSIONS).read_text())['sessions'], revision)
+        prune_bar_histories(store, revision)
     elif os.environ.get('EDL_CHART_STORAGE', 'local') == 'r2':
         raise RuntimeError('R2 configuration missing (' + ', '.join(missing_r2_settings()) + '); the US release is local only.')
     if rotation_hash:

@@ -1,8 +1,10 @@
 import gzip
 import json
+import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 import unittest
 from unittest import mock
@@ -118,46 +120,41 @@ class PublishUsTests(unittest.TestCase):
             self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
             self.assertFalse(list(generation.glob('bar-history*')))
 
-    # Newest first, as us/sessions.json lists them.
-    SESSIONS = [{'date': f'2026-12-{30 - at}', 'revision': f'{at:x}' * 64} for at in range(10)]
-
-    def test_old_releases_lose_their_bar_files_and_a_failure_does_not_stop_the_release(self):
-        asked = []
-
-        class Store:
-            remote = staticmethod(lambda key: key)
-
-            def cache_command(self, *args):
-                asked.append(args[1])
-                raise subprocess.CalledProcessError(1, ['rclone', *args])
+    def test_a_failed_cleanup_of_old_bar_files_does_not_stop_the_release(self):
+        store = mock.Mock(cache_command=mock.Mock(side_effect=subprocess.CalledProcessError(1, ['rclone'])))
         with mock.patch('builtins.print') as printed:
-            publish_us.prune_bar_histories(Store(), self.SESSIONS, live='4' * 64)
-        self.assertEqual(asked, ['releases/' + digit * 64 for digit in '3567'])   # never the live one, wherever it is listed
-        self.assertEqual(printed.call_count, 4)
-        publish_us.prune_bar_histories(Store(), self.SESSIONS[:3], live='0' * 64)
-        self.assertEqual(len(asked), 4)
+            publish_us.prune_bar_histories(store, 'live')
+        self.assertEqual(printed.call_count, 1)
 
     @unittest.skipUnless(shutil.which('rclone'), 'rclone is not installed')
-    def test_real_rclone_deletes_only_the_bar_files(self):
+    def test_real_rclone_deletes_only_the_bar_files_of_old_releases(self):
+        bars = ('bar-history.json.gz', 'bar-history-recent.json.gz')
+        kept = ('release.json', 'stocks.json.gz', 'bar-history-audit.json.gz', 'financial-history.json.gz', 'financial-history/bar-history.json.gz')
         with tempfile.TemporaryDirectory() as tmp:
             bucket = Path(tmp)
-            kept = ('release.json', 'stocks.json.gz', 'financial-history.json.gz', 'financial-history/bar-history.json.gz')
-            for entry in self.SESSIONS[:4]:
-                for name in (*kept, 'bar-history.json.gz', 'bar-history-recent.json.gz'):
-                    path = bucket / 'releases' / entry['revision'] / name
+            for release, days in (('live', 30), ('previous', 4), ('old', 6), ('older', 60)):
+                for name in (*kept, *bars):
+                    path = bucket / 'releases' / release / name
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text('x')
+                    os.utime(path, (time.time() - days * 86_400,) * 2)
+            other = bucket / 'objects' / 'old' / bars[0]
+            other.parent.mkdir(parents=True)
+            other.write_text('x')
+            os.utime(other, (0, 0))
 
             class Store:
                 remote = staticmethod(lambda key: str(bucket / key))
 
                 def cache_command(self, *args):
                     return subprocess.run([shutil.which('rclone'), *args], check=True, capture_output=True, timeout=60).stdout
-            publish_us.prune_bar_histories(Store(), self.SESSIONS[:4], live='0' * 64)
-            names = lambda at: {path.relative_to(bucket / 'releases' / (at * 64)).as_posix() for path in (bucket / 'releases' / (at * 64)).rglob('*.*') if path.is_file()}
-            self.assertEqual(names('3'), set(kept))
-            for at in '012':
-                self.assertEqual(names(at), {*kept, 'bar-history.json.gz', 'bar-history-recent.json.gz'})
+            publish_us.prune_bar_histories(Store(), 'live')
+            names = lambda release: {path.relative_to(bucket / 'releases' / release).as_posix() for path in (bucket / 'releases' / release).rglob('*.*') if path.is_file()}
+            for release in ('old', 'older'):
+                self.assertEqual(names(release), set(kept))
+            for release in ('live', 'previous'):
+                self.assertEqual(names(release), {*kept, *bars})
+            self.assertTrue(other.is_file())
 
     def test_us_floors_cover_every_preset_eligibility_rule(self):
         rules = json.loads((Path(__file__).parent / 'src/data/presetEligibility.json').read_text())

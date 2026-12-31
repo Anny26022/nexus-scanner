@@ -35,6 +35,7 @@ from market_overview import benchmark_series, index_closes, market_overview
 from etf_snapshot import build_etf_snapshot, prune_etf_snapshots
 import rotation_history
 import build_chart_artifacts
+from bar_history import bar_history
 from site_data import POINTER_PREFIX, US_SESSIONS, enabled, stored_pointers, upload_pointer, upload_revision
 from chart_publication import ROTATION_PREFIX, R2Store, chart_revision, charts_enabled, file_digest, missing_r2_settings
 from edl_pipeline.scanner.presets import list_presets
@@ -165,7 +166,7 @@ MARKET_BENCHMARK_KEY = 'NIFTY_50'
 # Preset floors in this market's units: $300M market cap, a $5 close, $2M a day of 50-session turnover.
 US_ELIGIBILITY = {'minMarketCapCr': 300, 'minPrice': 5, 'minTurnoverCr': 2}
 CODE_FILES = ('publish_us.py', 'publish_snapshot.py', 'market_overview.py', 'rotation_history.py', 'scanner_bridge.py', 'packed_snapshot.py', 'snapshot_technicals.py',
-              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json', 'chart_patterns.py', 'src/patterns/chartPatterns.ts')
+              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json', 'chart_patterns.py', 'src/patterns/chartPatterns.ts', 'bar_history.py')
 
 
 def us_context(root):
@@ -239,12 +240,13 @@ def refuse_older_session(previous, session):
 
 
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
-                 earnings_calendar=False, benchmark=False, dhan_ids=False):
+                 earnings_calendar=False, benchmark=False, dhan_ids=False, bars=False):
     base = f'/data/revisions/{revision}'
     return {'revision': revision, 'sessionDate': session, 'publishedAt': f'{session}T00:00:00Z', 'schemaVersion': 4,
             **({'earningsCalendarUrl': f'{base}/earnings-calendar.json.gz'} if earnings_calendar else {}),
             **({'benchmarkUrl': f'{base}/benchmark.json.gz'} if benchmark else {}),
             **({'dhanIdsUrl': f'{base}/dhan-ids.json'} if dhan_ids else {}),
+            **({'barHistoryUrl': f'{base}/bar-history.json.gz'} if bars else {}),
             **({'marketOverviewUrl': f'{base}/market-overview.json.gz'} if market_overview else {}),
             **({'etfDatasetUrl': f'{base}/etfs.json.gz'} if etf_snapshot else {}),
             **({'financialHistoryUrl': f'{base}/financial-history.json.gz',
@@ -468,7 +470,11 @@ def publish_us(root, output=OUTPUT, *, workers=0):
             etf_source = local_etf.read_bytes()
     # SPY's closes in India's benchmark.json shape (the market benchmark the app compares against), named by benchmarkUrl.
     benchmark = benchmark_series(root, source_bytes, session, UNITED_STATES.benchmark, 'S&P 500 (SPY)')
+    # Recent daily bars of every stock, for the app's live scans.
+    aligned = [row['symbol'] for row in published if row.get('historyAligned')]
+    bars = bar_history(aligned, lambda symbol: cache.frame(root, symbol, session), session) if aligned else None
     digest = hashlib.sha256(b'market:us')
+    digest.update(bars or b'no-bars')
     for name, data in source_bytes.items():
         digest.update(name.encode()); digest.update(data)
     digest.update(b'etf_snapshot'); digest.update(etf_source or b'no-etfs')
@@ -533,10 +539,12 @@ def publish_us(root, output=OUTPUT, *, workers=0):
     dhan_ids = source_bytes.get('dhan_ids.json.gz')
     if dhan_ids is not None:
         (generation / 'dhan-ids.json').write_bytes(gzip.decompress(dhan_ids))
+    if bars is not None:
+        (generation / 'bar-history.json.gz').write_bytes(bars)
     manifest = manifest_for(revision, session, len(rows), market_overview=overview is not None,
                             etf_snapshot=etf_bytes is not None, financial_history=bool(histories),
                             earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None,
-                            dhan_ids=dhan_ids is not None)
+                            dhan_ids=dhan_ids is not None, bars=bars is not None)
     if taxonomy:
         taxonomy_bytes = json.dumps(taxonomy, separators=(',', ':'), allow_nan=False).encode()
         (generation / 'theme-classification.json.gz').write_bytes(gzip.compress(taxonomy_bytes, mtime=0))

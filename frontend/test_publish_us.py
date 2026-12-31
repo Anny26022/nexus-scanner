@@ -6,6 +6,9 @@ from pathlib import Path
 import unittest
 from unittest import mock
 
+import pandas as pd
+
+from bar_history import bar_history
 import publish_us
 from publish_snapshot import tradingview_row
 import site_data
@@ -355,6 +358,29 @@ class PublishUsTests(unittest.TestCase):
         tiny = publish_us.build_us_ipos([{'symbol': 'TINY', 'listing_date': list_100.isoformat(), 'market_cap': 800_000,
                                           'dollar_volume': 250_000}], sess_date.isoformat())['records'][0]
         self.assertEqual((tiny['market_cap_crore'], tiny['turnover_crore']), (0.8, 0.25))
+
+
+def frame(dates, closes):
+    return pd.DataFrame({'Date': pd.to_datetime(dates), 'Open': [close - 0.5 for close in closes], 'High': [close + 1 for close in closes],
+                         'Low': [close - 1 for close in closes], 'Close': closes, 'Volume': [1000.0 + i for i in range(len(closes))]})
+
+
+class BarHistoryTests(unittest.TestCase):
+    def test_bars_survive_the_round_trip(self):
+        days = ['2026-12-28', '2026-12-29', '2026-12-30']
+        frames = {
+            'FULL': frame(days, [10, 10.1234, 9]),
+            'NEW': frame(days[1:], [20, 21]),        # listed later: still every latest session, so no dates
+            'GAP': frame([days[0], days[2]], [5, 6]),
+            'STOPPED': frame(days[:2], [7, 7]),
+            'BRK.A': frame(days, [886_260, 886_261, 886_262]),
+        }
+        data = json.loads(gzip.decompress(bar_history([*frames, 'NONE'], frames.get, '2026-12-30')))
+        self.assertEqual(data['days'], [20261228, 20261229, 20261230])
+        self.assertEqual(set(data['stocks']), {'FULL', 'NEW', 'GAP'})
+        self.assertEqual([symbol for symbol, stock in data['stocks'].items() if 'd' in stock], ['GAP'])
+        self.assertEqual(data['stocks']['GAP']['d'], [0, 2])
+        self.assertEqual(data['stocks']['FULL'], {'c': [100_000, 1234, -11_234], 'o': [-5000] * 3, 'h': [10_000] * 3, 'l': [5000] * 3, 'v': [1000, 1001, 1002]})
 
 
 if __name__ == '__main__':

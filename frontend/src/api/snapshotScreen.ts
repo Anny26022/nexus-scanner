@@ -1,6 +1,6 @@
 import type { ActiveCondition, ExpressionNode, ScreenerRunRequest, ScreenerRunResponse, StockRow } from '../types/screener';
 import {etfGroup, isEtfCondition} from '../data/etfFields';
-import { PRESET_CATALOG, RANK_KIND, RECIPES, RECIPE_ELIGIBILITY, recipeUsesEarnings, recipeUsesExtended, type RecipeGroup } from '../data/presetCatalog';
+import { PRESET_CATALOG, RANK_KIND, RECIPES, RECIPE_ELIGIBILITY, recipePatterns, recipeUsesEarnings, recipeUsesExtended, type RecipeGroup } from '../data/presetCatalog';
 import nativeConditions from '../data/nativeConditions.json';
 import { PRESET_ELIGIBILITY, presetEligibilityTargets, hasCustomPresetEligibility } from '../data/presetEligibility';
 import { snapshotFundamentals } from '../data/snapshotFundamentals';
@@ -8,6 +8,7 @@ import technicalConfigurations from '../data/snapshotTechnicals.json';
 import { EMA_STREAK_PERIODS, MA_COMPARISON_PERIODS as maPeriods, parseMovingAverageRule } from '../data/movingAverageRules';
 import { isExtendedCondition, extendedFilterGroups, extendedMetrics } from '../data/extendedMetrics';
 import { earningsPredicate, isEarningsCondition } from './earningsConditions';
+import { CHART_PATTERNS } from '../patterns/chartPatterns';
 
 const presetIds = new Set(PRESET_CATALOG.map(preset => preset.id));
 
@@ -151,6 +152,11 @@ function leaf(c: ActiveCondition, session: string, context?: Context): Predicate
     return c.isNegated ? s => { const value = checked(s); return value == null ? null : !value; } : checked;
   }
   switch (c.conditionId) {
+    case 'CHART_PATTERN': {
+      if (!CHART_PATTERNS.some(pattern => pattern.id === p.pattern)) return null;
+      fn = s => s.patterns ? s.patterns.includes(p.pattern) : null;
+      break;
+    }
     case 'PRICE_VS_MAS':
     case 'CUSTOM_MA_COMPARE': {
       if (!Array.isArray(p.rules) || !p.rules.length || new Set(p.rules).size !== p.rules.length) return null;
@@ -572,9 +578,11 @@ export function scanCounts(data: Snapshot): Record<string, number> {
   const context = rankContext(current, data.asOfDate, data.market);
   // A snapshot from before the earnings facts shipped has no answer for the Earnings scans, not a count of zero.
   const hasEarnings = current.some(s => s.earnings);
+  const hasPatterns = current.some(s => s.patterns);
   return Object.fromEntries(PRESET_CATALOG.flatMap(scan => {
     if (recipeUsesExtended(scan.id) && data.extendedMetricsVersion !== 1) return [];
     if (!hasEarnings && recipeUsesEarnings(scan.id)) return [];
+    if (!hasPatterns && recipePatterns(scan.id).length) return [];
     const predicate = leaf({instanceId: scan.id, conditionId: scan.id, parameters: {}}, data.asOfDate, context);
     return predicate ? [[scan.id, current.reduce((total, s) => total + Number(predicate(s) === true), 0)]] : [];
   }));

@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # This checks more than the artifact allowlist: environments, conditions, timeouts,
 # cache keys, EOD2 policies, Tijori work and diagnostic uploads must stay identical.
 BASELINES = {
-    "daily_refresh.yml": "73501637788d517d689f9f081efdf49821ed0a4f25e92dafa87a60d764ef17f5",
-    "weekly_eod2_refresh.yml": "49dbb48396706e90e6a2e282bc67a6e7abc3c0fdb792298cb3711748c1a1da5e",
+    "daily_refresh.yml": "7358ee4f1b4ffbc1600205acfacb9197bb57a2739fbdfaeca0cabc1c47b0bbcf",
+    "weekly_eod2_refresh.yml": "cde6c02f6e6ad47702cce5eba57b1a01bd86129f6166b372320e0b7efcbf9d34",
 }
 
 

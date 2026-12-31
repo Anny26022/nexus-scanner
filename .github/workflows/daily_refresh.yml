@@ -34,6 +34,14 @@ jobs:
           cache: 'pip'
           cache-dependency-path: 'DO NOT DELETE EDL PIPELINE/requirements.txt'
 
+      # frontend/chart_patterns.py runs the app's TypeScript detector (frontend/src/patterns/chartPatterns.ts) with Node.
+      # Without Node the release still publishes, just without patterns.
+      - name: Set up Node.js
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
       - name: Restore refresh history
         uses: ./.github/actions/restore-refresh-history
 

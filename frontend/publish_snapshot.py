@@ -13,6 +13,7 @@ from multiprocessing import get_context
 import numpy as np
 
 import scanner_bridge as bridge
+from chart_patterns import DETECTOR, add_chart_patterns
 from scanner_cache import ScannerCache
 from packed_snapshot import pack_snapshot
 from chart_publication import chart_preflight, charts_enabled, complete_release
@@ -368,6 +369,8 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     finally:
         prepared_rows.close()
     started = elapsed('stock metrics and presets', started)
+    add_chart_patterns(rows, lambda symbol: cache.frame(root, symbol, session))
+    started = elapsed('chart patterns', started)
     cache.save_frames(root)
     started = elapsed('history packing', started)
     published_rows = public(rows)
@@ -386,6 +389,7 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     code_files.extend([Path(__file__).with_name('etf_snapshot.py'), resource_path('etf_fields.json'), resource_path('etf_enum_labels.json')])
     code_files.extend([TRADINGVIEW_FIELDS_PATH, Path(__file__).with_name('public_payload.py'), Path(__file__).with_name('rotation_history.py')])
     code_files.extend([Path(__file__).with_name('earnings_signals.py'), Path(load_pulse.__code__.co_filename)])
+    code_files.extend([Path(__file__).with_name('chart_patterns.py'), DETECTOR])
     digest=hashlib.sha256()
     for name, data in {**source_bytes,**delivery_bytes}.items():
         digest.update(name.encode()); digest.update(data)

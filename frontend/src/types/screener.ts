@@ -1,3 +1,6 @@
+import type { ChartPatternId } from '../patterns/chartPatterns';
+
+
 export type UniverseType = 'etf' | 'mainboard' | 'nifty50' | 'nifty500' | 'midsmall400' | 'custom';
 
 export type MatchMode = 'all' | 'any';
@@ -162,6 +165,8 @@ export interface StockRow {
   daysSinceEarnings: number | null;
   /** The Earnings scans' inputs, from nexus-scanner's earnings_signals.py (newer releases). */
   earnings?: EarningsFacts | null;
+  /** Chart patterns on the latest session, from patterns/chartPatterns.ts (newer releases). */
+  patterns?: readonly ChartPatternId[];
   fnoBan: boolean | null;
   isFno: boolean;
   circuitLimit: string;

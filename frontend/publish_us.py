@@ -24,6 +24,7 @@ import subprocess
 from pathlib import Path
 
 import scanner_bridge as bridge
+from chart_patterns import add_chart_patterns
 from scanner_cache import ScannerCache
 from packed_snapshot import pack_snapshot
 from publish_snapshot import OUTPUT, stock_rows, write_json
@@ -164,7 +165,7 @@ MARKET_BENCHMARK_KEY = 'NIFTY_50'
 # Preset floors in this market's units: $300M market cap, a $5 close, $2M a day of 50-session turnover.
 US_ELIGIBILITY = {'minMarketCapCr': 300, 'minPrice': 5, 'minTurnoverCr': 2}
 CODE_FILES = ('publish_us.py', 'publish_snapshot.py', 'market_overview.py', 'rotation_history.py', 'scanner_bridge.py', 'packed_snapshot.py', 'snapshot_technicals.py',
-              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json')
+              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json', 'chart_patterns.py', 'src/patterns/chartPatterns.ts')
 
 
 def us_context(root):
@@ -438,6 +439,7 @@ def publish_us(root, output=OUTPUT, *, workers=0):
             rows.append(row); default_count += default_match
     finally:
         prepared.close()
+    add_chart_patterns(rows, lambda symbol: cache.frame(root, symbol, session))
 
     published = public(rows)
     # Charts and rotation are built before the revision, which covers them as India's does: an immutable revision

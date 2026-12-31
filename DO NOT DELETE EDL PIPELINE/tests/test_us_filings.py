@@ -6,7 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -49,7 +49,9 @@ def get(url, headers=None, timeout=None):
     assert headers['User-Agent'] == 'NexusScanner ops@example.org'
     if '/daily-index/' in url:
         day = url.rsplit('.', 2)[-2]
-        return mock.Mock(status_code=200 if day in INDEXES else 404, text=INDEXES.get(day, ''), raise_for_status=mock.Mock())
+        # As SEC's file store: a file that does not exist is 403 AccessDenied.
+        return mock.Mock(status_code=200 if day in INDEXES else 403, text=INDEXES.get(day, '<Error><Code>AccessDenied</Code></Error>'),
+                         raise_for_status=mock.Mock())
     response = mock.Mock(status_code=200)
     response.json.return_value = PAYLOADS[url]
     return response
@@ -103,6 +105,29 @@ class FilingsTests(unittest.TestCase):
         self.write_state({'last_index_day': '2026-11-18', 'pending': []})
         filings.refresh([{'symbol': 'AAPL'}], self.root, later, get=get, interval=0)
         self.assertEqual(self.state()['last_index_day'], '2026-11-18')  # nothing after the missing days: read again
+
+    def test_a_refusal_or_a_week_without_an_index_uses_the_weekly_rule(self):
+        filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=get, interval=0)
+
+        def refused(url, headers=None, timeout=None):
+            if '/daily-index/' in url:
+                return mock.Mock(status_code=403, text='<title>SEC.gov | Request Rate Threshold Exceeded</title>')
+            return get(url, headers, timeout)
+        for last, answer, error in (('2026-11-18', refused, 'SEC answered 403'), ('2026-11-10', get, 'no daily index since 2026-11-11')):
+            self.write_state({'last_index_day': last, 'pending': []})
+            counts = filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=answer, interval=0)
+            self.assertEqual(counts['index'], f'unavailable: {error}')
+            self.assertEqual(self.state()['last_index_day'], last)  # read again next time
+        # A later index does not turn over a week of missing days into holidays.
+        INDEXES['20261119'] = '320193|Apple Inc.|8-K|2026-11-19|x\n'
+        self.addCleanup(INDEXES.clear)
+        self.write_state({'last_index_day': '2026-11-09', 'pending': []})
+        counts = filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=get, interval=0)
+        self.assertEqual((counts['index'], self.state()['last_index_day']), ('unavailable: no daily index since 2026-11-10', '2026-11-09'))
+
+    def test_a_404_is_a_missing_day_too(self):
+        missing = mock.Mock(return_value=mock.Mock(status_code=404, text=''))
+        self.assertEqual(filings.filed_since(date(2026, 11, 18), date(2026, 11, 19), missing, 'agent', lambda: None), (set(), date(2026, 11, 18)))
 
     def test_a_long_gap_resumes_from_yesterday_and_bad_state_counts_as_none(self):
         filings.refresh([{'symbol': 'AAPL'}], self.root, self.now, get=get, interval=0)

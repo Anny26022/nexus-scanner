@@ -129,7 +129,8 @@ def filed_since(last: date, today: date, get, agent: str, pace) -> tuple[set, da
     One small file a business day lists every filing made (366 KB on 2026-11-20: 4,136 filings, 300 by listed
     companies in material forms). SEC publishes the days in order, so a day without an index is a holiday only once a
     later day has one; until then (today's not published yet, or a past day not there yet) reading stops before it, and
-    the next run reads it again.
+    the next run reads it again. SEC's file store answers 403 AccessDenied, not 404, for a file that does not exist; any
+    other 403 is a refusal. Over a week without one is no holiday but an error, so the weekly rule stands in.
     """
     filed, day, unresolved = set(), last, None
     while day < today:
@@ -138,11 +139,13 @@ def filed_since(last: date, today: date, get, agent: str, pace) -> tuple[set, da
             continue
         pace()
         response = get(_index_url(day), headers={'User-Agent': agent, 'Accept-Encoding': 'gzip, deflate'}, timeout=30)
+        if response.status_code == 404 or (response.status_code == 403 and 'AccessDenied' in response.text):
+            unresolved = unresolved or day
+            if day - unresolved > REFRESH_AFTER:
+                raise ValueError(f'no daily index since {unresolved}')
+            continue
         if response.status_code in (403, 429):
             raise dhan.Throttled(f'SEC answered {response.status_code}')
-        if response.status_code == 404:
-            unresolved = unresolved or day
-            continue
         response.raise_for_status()
         unresolved = None  # a later index exists: the missing days before it were holidays
         for line in response.text.splitlines():

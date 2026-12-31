@@ -85,6 +85,38 @@ class PublishUsTests(unittest.TestCase):
             self.assertNotIn('dhanIdsUrl', pointer)
             self.assertFalse((generation / 'dhan-ids.json').exists())
 
+    def test_a_release_publishes_the_bar_files_and_names_them(self):
+        bars = frame(pd.bdate_range(end='2026-11-09', periods=12), [10.0] * 12)
+
+        def release(folder, aligned):
+            root, output = Path(folder) / 'root', Path(folder) / 'output'
+            root.mkdir()
+            row = {'symbol': 'AAPL', 'historyAligned': aligned}
+            with mock.patch.multiple(publish_us, ScannerCache=mock.Mock(return_value=mock.Mock(frame=lambda *args: bars)),
+                                     enabled=lambda: False, charts_enabled=lambda: False,
+                                     us_context=lambda root: ({'stocks': {'AAPL': {'symbol': 'AAPL'}}}, '2026-11-09'),
+                                     stock_rows=lambda *args: (item for item in [(row, False)]),
+                                     enrich_row=lambda *args: None, add_chart_patterns=lambda *args: None,
+                                     benchmark_series=lambda *args: None, market_overview=lambda *args: None,
+                                     chart_objects=mock.Mock(side_effect=ValueError('no charts')),
+                                     rotation_objects=mock.Mock(side_effect=ValueError('no rotation'))), \
+                    mock.patch.dict('os.environ', {'EDL_CHART_STORAGE': 'local'}):
+                publish_us.publish_us(root, output)
+            pointer = json.loads((output / publish_us.POINTER).read_text())
+            return pointer, output / 'revisions' / pointer['revision']
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=True)
+            for key, name, sessions in (('barHistoryUrl', 'bar-history.json.gz', 12), ('recentBarHistoryUrl', 'bar-history-recent.json.gz', 10)):
+                self.assertEqual(pointer[key], f"/data/revisions/{pointer['revision']}/{name}")
+                held = json.loads(gzip.decompress((generation / name).read_bytes()))
+                self.assertEqual((len(held['days']), list(held['stocks'])), (sessions, ['AAPL']))
+            self.assertEqual(pointer['recentBarHistoryFrom'], held['days'][0])
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=False)
+            self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
+            self.assertFalse(list(generation.glob('bar-history*')))
+
     def test_us_floors_cover_every_preset_eligibility_rule(self):
         rules = json.loads((Path(__file__).parent / 'src/data/presetEligibility.json').read_text())
         self.assertEqual(set(publish_us.US_ELIGIBILITY), {rule['id'] for rule in rules})
@@ -374,6 +406,7 @@ class BarHistoryTests(unittest.TestCase):
             'GAP': frame([days[0], days[2]], [5, 6]),
             'STOPPED': frame(days[:2], [7, 7]),
             'BRK.A': frame(days, [886_260, 886_261, 886_262]),
+            'FELL': frame(days, [300_000, 9, 9]),    # over the limit only before the recent sessions
         }
         data = json.loads(gzip.decompress(bar_history([*frames, 'NONE'], frames.get, '2026-12-30')))
         self.assertEqual(data['days'], [20261228, 20261229, 20261230])
@@ -384,7 +417,9 @@ class BarHistoryTests(unittest.TestCase):
         recent = json.loads(gzip.decompress(bar_history(frames, frames.get, '2026-12-30', 2)))
         self.assertEqual(recent['days'], [20261229, 20261230])
         self.assertEqual(recent['stocks']['FULL']['c'], [101_234, -11_234])
+        self.assertEqual(set(recent['stocks']), set(data['stocks']))
         self.assertEqual(recent['stocks']['GAP']['c'], [60_000])
+        self.assertNotIn('d', recent['stocks']['GAP'])   # its one bar is the latest session, which needs no dates
 
 
 if __name__ == '__main__':

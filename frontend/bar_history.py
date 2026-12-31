@@ -28,10 +28,12 @@ def bar_history(symbols, frame_of, session, sessions=SESSIONS):
         frame = frame_of(symbol)
         if frame is None or not len(frame):
             continue
-        frame = frame.tail(sessions)
+        # Judged on the full window whatever `sessions` is, so both files hold the same stocks.
+        frame = frame.tail(SESSIONS)
         # A stock that did not trade on the session cannot be brought forward from it.
         if frame['Date'].iloc[-1].strftime('%Y-%m-%d') != session or frame[list(PRICES)].to_numpy().max() * PRICE_STEPS > LARGEST:
             continue
+        frame = frame.tail(sessions)
         frames[symbol] = (frame['Date'].dt.strftime('%Y%m%d').astype(int).to_numpy(), frame)
     days = sorted({int(day) for held, _ in frames.values() for day in held})[-sessions:]
     position = {day: at for at, day in enumerate(days)}

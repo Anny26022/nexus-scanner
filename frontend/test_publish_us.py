@@ -1,8 +1,10 @@
+import gzip
 import json
 import shutil
 import tempfile
 from pathlib import Path
 import unittest
+from unittest import mock
 
 import publish_us
 from publish_snapshot import tradingview_row
@@ -51,6 +53,34 @@ class PublishUsTests(unittest.TestCase):
         self.assertEqual({key: manifest[key] for key in ('datasetUrl', 'datasetGzipUrl', 'datasetPackedGzipUrl', 'iposUrl')},
                          {'datasetUrl': base + '/stocks.json', 'datasetGzipUrl': base + '/stocks.json.gz',
                           'datasetPackedGzipUrl': base + '/stocks.packed.json.gz', 'iposUrl': base + '/ipos.json.gz'})
+
+    def test_a_release_publishes_the_live_price_ids_and_names_them(self):
+        ids = {'AAPL': 10000025, 'BRK.B': 10001427}
+
+        def release(folder, with_ids):
+            root, output = Path(folder) / 'root', Path(folder) / 'output'
+            root.mkdir()
+            if with_ids:
+                (root / 'dhan_ids.json.gz').write_bytes(gzip.compress(json.dumps(ids).encode()))
+            # No stocks, charts or rotation: only the release's own files are under test.
+            with mock.patch.multiple(publish_us, ScannerCache=mock.DEFAULT, enabled=lambda: False, charts_enabled=lambda: False,
+                                     us_context=lambda root: ({'stocks': {}}, '2026-11-09'), stock_rows=lambda *args: (row for row in ()),
+                                     benchmark_series=lambda *args: None, market_overview=lambda *args: None,
+                                     chart_objects=mock.Mock(side_effect=ValueError('no charts')),
+                                     rotation_objects=mock.Mock(side_effect=ValueError('no rotation'))), \
+                    mock.patch.dict('os.environ', {'EDL_CHART_STORAGE': 'local'}):
+                publish_us.publish_us(root, output)
+            pointer = json.loads((output / publish_us.POINTER).read_text())
+            return pointer, output / 'revisions' / pointer['revision']
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, with_ids=True)
+            self.assertEqual(pointer['dhanIdsUrl'], f"/data/revisions/{pointer['revision']}/dhan-ids.json")
+            self.assertEqual(json.loads((generation / 'dhan-ids.json').read_text()), ids)
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, with_ids=False)
+            self.assertNotIn('dhanIdsUrl', pointer)
+            self.assertFalse((generation / 'dhan-ids.json').exists())
 
     def test_us_floors_cover_every_preset_eligibility_rule(self):
         rules = json.loads((Path(__file__).parent / 'src/data/presetEligibility.json').read_text())

@@ -23,6 +23,8 @@ import requests
 
 from pipeline_utils import get_headers
 
+from .fields import security_id
+
 SCREENER_URL = 'https://scanx-global-analytics.dhan.co/customscan/fetchdt'
 HISTORY_URL = 'https://openweb-ticks-inx.dhan.co/getDataH'
 SITE = 'https://dhan.co'
@@ -100,8 +102,8 @@ def fetch_universe(kind: str = 'stock', fields: list[str] | None = None, *, post
 def live_ids(*universes: list[dict]) -> dict[str, int]:
     """Symbol -> Dhan's security id for every listing, which the app's live prices subscribe with. A symbol in two
     universes keeps the later one's id."""
-    return {row['Sym']: int(row['Sid']) for rows in universes for row in rows
-            if row.get('Sym') and str(row.get('Sid') or '').isdigit()}
+    return {row['Sym']: sid for rows in universes for row in rows
+            if row.get('Sym') and (sid := security_id(row.get('Sid')))}
 
 
 def session_date(stamp: float) -> str:

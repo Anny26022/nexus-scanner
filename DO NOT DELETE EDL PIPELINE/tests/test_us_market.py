@@ -112,6 +112,9 @@ class DhanTests(unittest.TestCase):
         etfs = [{'Sym': 'SPY', 'Sid': 10009112}, {'Sym': 'DUP', 'Sid': 1}]
         stocks = [{'Sym': 'AAPL', 'Sid': '10000025'}, {'Sym': 'DUP', 'Sid': 2}, {'Sym': 'NOID', 'Sid': None}, {'Sid': 3}]
         self.assertEqual(dhan.live_ids(etfs, stocks), {'SPY': 10009112, 'DUP': 2, 'AAPL': 10000025})
+        # The same ids canonical_row accepts: whole numbers in any form.
+        odd = [{'Sym': 'A', 'Sid': 7.0}, {'Sym': 'B', 'Sid': '8.0'}, {'Sym': 'C', 'Sid': 9.5}, {'Sym': 'D', 'Sid': ''}, {'Sym': 'E', 'Sid': 'x'}]
+        self.assertEqual(dhan.live_ids(odd), {'A': 7, 'B': 8})
 
     def test_rate_limits_stop_the_run(self):
         response = mock.Mock(status_code=403, url=dhan.HISTORY_URL)

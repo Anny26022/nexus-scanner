@@ -56,6 +56,12 @@ def _number(value):
     return number if isfinite(number) else None
 
 
+def security_id(value) -> int | None:
+    """Dhan's Sid as a whole number, sent as a number or as text; None for anything else."""
+    number = _number(value)
+    return int(number) if number is not None and number.is_integer() else None
+
+
 def _last_trade(value):
     """Dhan's 'DD/MM/YYYY HH:MM:SS' (IST) as an ISO timestamp."""
     try:
@@ -72,14 +78,7 @@ def canonical_row(row: dict) -> dict | None:
         value = row.get(source)
         # Text stays text; every other field is a number (Dhan sometimes sends numbers as strings).
         record[target] = value if target in TEXT_FIELDS or value is None else _number(value)
-    if record['security_id'] is not None:
-        try:
-            val = float(record['security_id'])
-            if not val.is_integer():
-                return None
-            record['security_id'] = int(val)
-        except (TypeError, ValueError, OverflowError):
-            return None
+    record['security_id'] = security_id(row.get('Sid'))
     if not record['symbol'] or record['security_id'] is None or not record['close'] or record['close'] <= 0:
         return None
     market_cap = _number(row.get('Mcap'))

@@ -37,8 +37,8 @@ export interface ChartPattern {
 }
 type Found = Omit<ChartPattern, 'id'>;
 
-/** A year of sessions plus the ones a pattern can still be forming over. */
-const LOOKBACK = 260;
+/** The year before a Darvas box, which can itself be 40 sessions old. */
+const LOOKBACK = 300;
 
 interface Window {
   open: number[]; high: number[]; low: number[]; close: number[];
@@ -145,11 +145,11 @@ function flatBase(w: Window): Found | null {
     if (start < 0) continue;
     const top = highest(w, start, end), bottom = lowest(w, start, end);
     if (1 - bottom / top > 0.15 || high[start] < 0.96 * top) continue;
-    if (start < 20 || top / lowest(w, start - 60, start - 1) < 1.2 || highest(w, start - 120, start - 1) > 1.01 * top) return null;
+    if (start < 20 || top / lowest(w, start - 60, start - 1) < 1.2 || highest(w, start - 120, start - 1) > 1.01 * top) continue;
     const third = Math.floor(length / 3);
     let early = 0, late = 0;
     for (let i = 0; i < third; i++) { early += close[start + i]; late += close[end - i]; }
-    if (Math.abs(late / early - 1) > 0.06 || close[end] < (top + bottom) / 2) return null;
+    if (Math.abs(late / early - 1) > 0.06 || close[end] < (top + bottom) / 2) continue;
     return {lines: [box(start, end, top, bottom)], pivot: [highestAt(w, start, end), top], depths: [depth(top, bottom)]};
   }
   return null;
@@ -207,7 +207,7 @@ function highTightFlag(w: Window): Found | null {
   return {lines: [[[pole.at, pole.price], [tip, top]], box(tip, end, top, bottom)], pivot: [tip, top], depths: [depth(top, bottom)]};
 }
 
-/** A new yearly high that has stood for six sessions, over a low that has held for three, no more than 12% apart. */
+/** A new yearly high (since listing, for a younger stock) that has stood for six sessions, over a low that has held for three, no more than 12% apart. */
 function darvasBox(w: Window): Found | null {
   const {end, high, low} = w;
   if (end < 130) return null;

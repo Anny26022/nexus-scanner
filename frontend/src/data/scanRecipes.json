@@ -637,7 +637,7 @@
     ],
     "rules": [
       "25 to 65 sessions no more than 15% deep",
-      "Starts at its high after an advance of at least 20%",
+      "Starts within 4% of its high, after an advance of at least 20%",
       "Ends about level with where it began, in the upper half"
     ],
     "expression": {
@@ -726,7 +726,7 @@
       "consolidation"
     ],
     "rules": [
-      "Yearly high set six or more sessions ago and not passed since",
+      "Yearly high (since listing, if younger) set six or more sessions ago and not passed since",
       "Box no more than 12% deep, its floor held three sessions",
       "At least 20% above the low of the 60 sessions before"
     ],

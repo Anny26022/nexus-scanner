@@ -10,7 +10,7 @@ from pathlib import Path
 DETECTOR = Path(__file__).with_name('src') / 'patterns/chartPatterns.ts'
 COLUMNS = ('Open', 'High', 'Low', 'Close')
 #: The detector reads no further back.
-BARS = 260
+BARS = 300
 SCRIPT = f'''
 import {{ text }} from 'node:stream/consumers';
 import {{ findChartPatterns }} from {json.dumps(DETECTOR.as_uri())};

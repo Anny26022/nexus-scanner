@@ -2244,6 +2244,46 @@
           {
             "value": "TIGHT_NEAR_HIGH",
             "label": "Tight near 52-week high"
+          },
+          {
+            "value": "CUP_HANDLE",
+            "label": "Cup and handle"
+          },
+          {
+            "value": "CUP_NO_HANDLE",
+            "label": "Cup without handle"
+          },
+          {
+            "value": "ASCENDING_TRIANGLE",
+            "label": "Ascending triangle"
+          },
+          {
+            "value": "DESCENDING_TRIANGLE",
+            "label": "Descending triangle"
+          },
+          {
+            "value": "SYMMETRICAL_TRIANGLE",
+            "label": "Symmetrical triangle"
+          },
+          {
+            "value": "THREE_WEEKS_TIGHT",
+            "label": "Three weeks tight"
+          },
+          {
+            "value": "ASCENDING_BASE",
+            "label": "Ascending base"
+          },
+          {
+            "value": "BASE_ON_BASE",
+            "label": "Base on base"
+          },
+          {
+            "value": "DOUBLE_BOTTOM",
+            "label": "Double bottom"
+          },
+          {
+            "value": "INVERSE_HEAD_SHOULDERS",
+            "label": "Inverse head and shoulders"
           }
         ]
       }

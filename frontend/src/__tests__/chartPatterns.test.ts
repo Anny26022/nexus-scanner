@@ -47,7 +47,7 @@ it.each<[ChartPatternId, ReturnType<typeof bars>, ReturnType<typeof bars>]>([
   ['BASE_ON_BASE', bars(60, ...BASE, [10, 103], [10, 112], [8, 103], [6, 110]), bars(60, ...BASE, [10, 98], [10, 112], [8, 90], [6, 95])],
   // Closed above the high between the lows, against one still under it.
   ['DOUBLE_BOTTOM', bars(120, [40, 110], [15, 90], [12, 100], [12, 90.5], [12, 101.5]), bars(120, [40, 110], [15, 90], [12, 100], [12, 90.5], [10, 98])],
-  // The middle low is no lower than its shoulders.
+  // The middle low is only about 1% below its shoulders.
   ['INVERSE_HEAD_SHOULDERS', HEAD, bars(120, [40, 110], [12, 92], [10, 100], [12, 91], [12, 100], [10, 92.5], [10, 101.8])],
 ])('finds %s where the shape holds and not where it breaks', (id, match, broken) => {
   expect(ids(match)).toContain(id);

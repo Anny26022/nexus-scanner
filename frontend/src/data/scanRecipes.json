@@ -562,5 +562,216 @@
         }
       ]
     }
+  },
+  {
+    "id": "scan-pattern-vcp",
+    "name": "VCP",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Volatility contraction: pullbacks that keep getting shallower as sellers dry up below one ceiling.",
+    "aka": [
+      "volatility contraction pattern",
+      "minervini",
+      "contraction"
+    ],
+    "rules": [
+      "Two to four pullbacks, each clearly shallower than the last",
+      "First pullback 7–35% deep, last one 10% or less",
+      "Higher lows under one ceiling, above the 50-day average",
+      "Follows an advance of at least 20%"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "VCP"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-vcp-near-pivot",
+    "name": "VCP Near Pivot",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "A volatility contraction whose price is back within 3% of the last high it has to clear.",
+    "aka": [
+      "volatility contraction pivot",
+      "vcp breakout",
+      "minervini"
+    ],
+    "rules": [
+      "Two to four pullbacks, each clearly shallower than the last",
+      "First pullback 7–35% deep, last one 10% or less",
+      "Close within 3% of the pivot, the last high"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "VCP_NEAR_PIVOT"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-flat-base",
+    "name": "Flat Base After Advance",
+    "category": "Chart Patterns",
+    "horizon": "Positional",
+    "description": "A level pause of five to thirteen weeks after an advance, closing in its upper half.",
+    "aka": [
+      "flat base",
+      "sideways base",
+      "canslim base"
+    ],
+    "rules": [
+      "25 to 65 sessions no more than 15% deep",
+      "Starts at its high after an advance of at least 20%",
+      "Ends about level with where it began, in the upper half"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "FLAT_BASE"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-bull-flag",
+    "name": "Bull Flag",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "A sharp climb, then a short and narrow drift that gives back at most half of it.",
+    "aka": [
+      "flag",
+      "flag and pole",
+      "continuation"
+    ],
+    "rules": [
+      "A climb of at least 15% within three weeks",
+      "At least four sessions of flat or falling drift",
+      "Gives back no more than half of the climb"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "BULL_FLAG"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-high-tight-flag",
+    "name": "High Tight Flag",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "A stock that nearly doubled within eight weeks and is holding the gain in a shallow flag.",
+    "aka": [
+      "htf",
+      "power play",
+      "flag"
+    ],
+    "rules": [
+      "Up at least 90% within 40 sessions",
+      "Flag of at least eight sessions, no deeper than 25%",
+      "No single close-to-close jump above 22%"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "HIGH_TIGHT_FLAG"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-darvas-box",
+    "name": "Darvas Box",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Holding a narrow box just under a new yearly high.",
+    "aka": [
+      "box",
+      "nicolas darvas",
+      "consolidation"
+    ],
+    "rules": [
+      "Yearly high set six or more sessions ago and not passed since",
+      "Box no more than 12% deep, its floor held three sessions",
+      "At least 20% above the low of the 60 sessions before"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "DARVAS_BOX"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "scan-pattern-tight-near-high",
+    "name": "Tight Near 52-Week High",
+    "category": "Chart Patterns",
+    "horizon": "Swing",
+    "description": "Two or more quiet weeks right below the 52-week high.",
+    "aka": [
+      "tight",
+      "near 52 week high",
+      "coil"
+    ],
+    "rules": [
+      "At least ten sessions within 8%",
+      "Range top within 5% of the 52-week high",
+      "Close in the upper half of the range"
+    ],
+    "expression": {
+      "type": "group",
+      "op": "AND",
+      "children": [
+        {
+          "type": "condition",
+          "kind": "CHART_PATTERN",
+          "params": {
+            "pattern": "TIGHT_NEAR_HIGH"
+          }
+        }
+      ]
+    }
   }
 ]

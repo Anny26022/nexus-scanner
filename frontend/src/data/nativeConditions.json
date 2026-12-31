@@ -2204,5 +2204,49 @@
         "unit": "quarters"
       }
     ]
+  },
+  {
+    "id": "CHART_PATTERN",
+    "label": "Chart Pattern",
+    "category": "range",
+    "description": "The daily chart is in this pattern on the latest session: the whole shape is checked, not one average.",
+    "parameters": [
+      {
+        "id": "pattern",
+        "label": "Pattern",
+        "type": "select",
+        "defaultValue": "VCP",
+        "options": [
+          {
+            "value": "VCP",
+            "label": "VCP"
+          },
+          {
+            "value": "VCP_NEAR_PIVOT",
+            "label": "VCP near pivot"
+          },
+          {
+            "value": "FLAT_BASE",
+            "label": "Flat base"
+          },
+          {
+            "value": "BULL_FLAG",
+            "label": "Bull flag"
+          },
+          {
+            "value": "HIGH_TIGHT_FLAG",
+            "label": "High tight flag"
+          },
+          {
+            "value": "DARVAS_BOX",
+            "label": "Darvas box"
+          },
+          {
+            "value": "TIGHT_NEAR_HIGH",
+            "label": "Tight near 52-week high"
+          }
+        ]
+      }
+    ]
   }
 ]

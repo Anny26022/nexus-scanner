@@ -32,6 +32,14 @@ jobs:
             DO NOT DELETE EDL PIPELINE/requirements.txt
             tools/requirements-tijori.txt
 
+      # The chart patterns step runs the app's own detector, a TypeScript file (frontend/chart_patterns.py). Without
+      # Node the release still publishes, just without patterns.
+      - name: Set up Node.js
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
       - name: Restore refresh history
         uses: ./.github/actions/restore-refresh-history
 

@@ -553,11 +553,15 @@ class ObjectPublicationTests(unittest.TestCase):
             store.env['RECORD'] = folder + '/commands'
             with patch.object(store, 'load_inventory', return_value=set()):
                 _, _, executor, future = start_object_upload(charts, output, '2026-10-06', store)
-                while not (root / 'commands').exists():
-                    time.sleep(0.01)
-                started = time.perf_counter()
-                store.cancelled.set()
-                executor.shutdown(wait=True)
+                try:
+                    deadline = time.perf_counter() + 10
+                    while not (root / 'commands').exists() and time.perf_counter() < deadline:
+                        time.sleep(0.01)
+                    self.assertTrue((root / 'commands').exists(), 'rclone never started')
+                finally:
+                    started = time.perf_counter()
+                    store.cancelled.set()
+                    executor.shutdown(wait=True)
             self.assertLess(time.perf_counter() - started, 10)
             self.assertRegex(str(future.exception()), 'cancelled')
             self.assertEqual((root / 'commands').read_text().split(), ['copy'])  # Nothing was started after it.

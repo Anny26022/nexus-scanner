@@ -351,7 +351,7 @@ class TransformTests(unittest.TestCase):
 
     def test_fno_enrichment_resolves_sid_from_master_before_standardization(self):
         """Base analysis has no Sid, while expiry contracts only share Sid."""
-        response = {'pageProps': {'expiryData': {'data': [{'exps': [{'explst': [
+        response = {'pageProps': {'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}], 'expiryData': {'data': [{'exps': [{'explst': [
             {'symbolName': 'ABB SEP FUT', 'underlyingSecID': 13, 'expdate': '2099-09-29'},
         ]}]}]}}}
         with tempfile.TemporaryDirectory() as directory:
@@ -366,6 +366,7 @@ class TransformTests(unittest.TestCase):
                  mock.patch.object(enrich_fno_data, 'get_next_data', return_value=response):
                 self.assertTrue(enrich_fno_data.main())
             self.assertEqual(load_json(master)[0]['Next Expiry'], '2099-09-29')
+            self.assertEqual(load_json(master)[0]['Lot Size'], 125)
 
     def test_fno_lot_sizes_reads_every_paginated_page(self):
         pages = {
@@ -381,7 +382,21 @@ class TransformTests(unittest.TestCase):
         with mock.patch('enrich_fno_data.get_next_data', side_effect=fake_next_data):
             self.assertEqual(enrich_fno_data.fetch_lot_sizes('build'), {'ABB': 125, 'TCS': 175})
 
-    def test_fno_lot_sizes_rejects_incomplete_pagination(self):
+    @mock.patch('dhan_next_utils.time.sleep')
+    def test_fno_lot_sizes_retry_a_page_that_fails_once(self, _sleep):
+        page = lambda sym, lot: {'pageProps': {'totalPages': 3, 'listData': [{'sym': sym, 'fo_dt': [{'ls': lot}]}]}}
+        responses = {1: [{}, page('ABB-EQ', 125)], 2: [page('TCS', 175)], 3: [{}, page('INFY', 400)]}
+        fetched = []
+        def fake_next_data(_build_id, _path, params=None):
+            number = params['page'] if params else 1
+            fetched.append(number)
+            return responses[number].pop(0)
+        with mock.patch('enrich_fno_data.get_next_data', side_effect=fake_next_data):
+            self.assertEqual(enrich_fno_data.fetch_lot_sizes('build'), {'ABB': 125, 'TCS': 175, 'INFY': 400})
+        self.assertEqual(fetched, [1, 1, 2, 3, 3])
+
+    @mock.patch('dhan_next_utils.time.sleep')
+    def test_fno_lot_sizes_rejects_incomplete_pagination(self, _sleep):
         pages = {
             None: {'pageProps': {'totalPages': 3, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}},
             2: {'pageProps': {'totalPages': 3, 'listData': [{'sym': 'TCS', 'fo_dt': [{'ls': 175}]}]}},
@@ -393,14 +408,13 @@ class TransformTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 enrich_fno_data.fetch_lot_sizes('build')
 
-    def test_fno_lot_sizes_rejects_missing_first_page_and_duplicate_pages(self):
-        with mock.patch('enrich_fno_data.get_next_data', return_value={}):
-            with self.assertRaises(RuntimeError):
-                enrich_fno_data.fetch_lot_sizes('build')
-        empty_list = {'pageProps': {'totalPages': 2, 'listData': []}}
-        with mock.patch('enrich_fno_data.get_next_data', return_value=empty_list):
-            with self.assertRaises(RuntimeError):
-                enrich_fno_data.fetch_lot_sizes('build')
+    @mock.patch('dhan_next_utils.time.sleep')
+    def test_fno_lot_sizes_rejects_missing_first_page_and_duplicate_pages(self, _sleep):
+        for first_page in ({}, {'pageProps': {}}, {'pageProps': None}, {'pageProps': {'totalPages': 2, 'listData': []}},
+                           {'pageProps': {'totalPages': 2, 'listData': {'sym': 'ABB'}}}):
+            with self.subTest(first_page=first_page), mock.patch('enrich_fno_data.get_next_data', return_value=first_page):
+                with self.assertRaises(RuntimeError):
+                    enrich_fno_data.fetch_lot_sizes('build')
         dup = {'pageProps': {'totalPages': 2, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}}
         with mock.patch('enrich_fno_data.get_next_data', return_value=dup):
             with self.assertRaises(RuntimeError):
@@ -414,7 +428,8 @@ class TransformTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 enrich_fno_data.fetch_lot_sizes('build')
 
-    def test_standalone_fno_script_falls_back_to_html_when_json_fails(self):
+    @mock.patch('dhan_next_utils.time.sleep')
+    def test_standalone_fno_script_falls_back_to_html_when_json_fails(self, _sleep):
         import fetch_fno_lot_sizes
         fallback_items = [{'sym': f'SYM{i}', 'fo_dt': [{'ls': 10}]} for i in range(11)]
         with mock.patch('fetch_fno_lot_sizes.get_next_data', return_value={}), \

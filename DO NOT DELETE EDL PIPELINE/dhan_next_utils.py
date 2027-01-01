@@ -1,5 +1,6 @@
 import json
 import re
+import time
 
 import requests
 
@@ -34,17 +35,23 @@ def get_next_data(build_id, page_path, timeout=15, params=None):
 def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, retries=2):
     """Fetch all paginated Next.js pages when `totalPages` > 1, retrying and failing on incomplete or duplicate pages."""
     fetch = fetcher or get_next_data
-    first = {}
-    for _ in range(retries + 1):
-        candidate = fetch(build_id, page_path)
-        candidate_props = candidate.get("pageProps", {}) if isinstance(candidate, dict) else {}
-        if isinstance(candidate, dict) and candidate and not (list_key in candidate_props and not candidate_props.get(list_key)):
-            first = candidate
+    if not build_id:
+        return []
+
+    def page_data(**kwargs):
+        data = fetch(build_id, page_path, **kwargs)
+        props = data.get("pageProps") if isinstance(data, dict) else None
+        rows = props.get(list_key) if isinstance(props, dict) else None
+        return (props, rows) if isinstance(rows, list) and rows else ({}, [])
+
+    for attempt in range(retries + 1):
+        time.sleep(attempt)  # None before the first try, then 1 s, 2 s.
+        page_props, items = page_data()
+        if items:
             break
-    if not first and build_id:
+    else:
         raise RuntimeError(f"Failed to fetch first page for {page_path}")
-    page_props = first.get("pageProps", {}) if isinstance(first, dict) else {}
-    items = list(page_props.get(list_key, []) or [])
+    items = list(items)
     seen_pages = {json.dumps(items, sort_keys=True, default=str)}
     try:
         total_pages = max(1, int(page_props.get("totalPages") or 1))
@@ -52,11 +59,10 @@ def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, 
         total_pages = 1
     for page in range(2, total_pages + 1):
         page_items = None
-        for _ in range(retries + 1):
-            more = fetch(build_id, page_path, params={"page": page})
-            more_props = more.get("pageProps", {}) if isinstance(more, dict) else {}
-            candidate = more_props.get(list_key)
-            if isinstance(candidate, list) and candidate:
+        for attempt in range(retries + 1):
+            time.sleep(attempt)
+            _, candidate = page_data(params={"page": page})
+            if candidate:
                 page_key = json.dumps(candidate, sort_keys=True, default=str)
                 if page_key not in seen_pages:
                     page_items = candidate

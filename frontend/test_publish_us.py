@@ -91,7 +91,7 @@ class PublishUsTests(unittest.TestCase):
     def test_a_release_publishes_the_bar_files_and_names_them(self):
         bars = frame(pd.bdate_range(end='2026-11-09', periods=12), [10.0] * 12)
 
-        def release(folder, aligned):
+        def release(folder, aligned, bars=bars, **patches):
             root, output = Path(folder) / 'root', Path(folder) / 'output'
             root.mkdir()
             row = {'symbol': 'AAPL', 'historyAligned': aligned}
@@ -103,6 +103,7 @@ class PublishUsTests(unittest.TestCase):
                                      benchmark_series=lambda *args: None, market_overview=lambda *args: None,
                                      chart_objects=mock.Mock(side_effect=ValueError('no charts')),
                                      rotation_objects=mock.Mock(side_effect=ValueError('no rotation'))), \
+                    mock.patch.multiple(publish_us, **{'R2Store': publish_us.R2Store, **patches}), \
                     mock.patch.dict('os.environ', {'EDL_CHART_STORAGE': 'local'}):
                 publish_us.publish_us(root, output)
             pointer = json.loads((output / publish_us.POINTER).read_text())
@@ -119,6 +120,17 @@ class PublishUsTests(unittest.TestCase):
             pointer, generation = release(tmp, aligned=False)
             self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
             self.assertFalse(list(generation.glob('bar-history*')))
+        # Aligned, but over the price limit: the release still goes out, without the two files.
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=True, bars=frame(pd.bdate_range(end='2026-11-09', periods=12), [300_000.0] * 12))
+            self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
+            self.assertFalse(list(generation.glob('bar-history*')))
+        # In R2 mode a release that fails its check has touched nothing in R2.
+        store = mock.Mock()
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, 'bad release'):
+            release(tmp, aligned=True, enabled=lambda: True, R2Store=store,
+                    verify_release_files=mock.Mock(side_effect=RuntimeError('bad release')))
+        store.assert_not_called()
 
     def test_a_failed_cleanup_of_old_bar_files_does_not_stop_the_release(self):
         store = mock.Mock(cache_command=mock.Mock(side_effect=subprocess.CalledProcessError(1, ['rclone'])))
@@ -429,12 +441,29 @@ class PublishUsTests(unittest.TestCase):
                 publish_us.verify_release_files(generation, manifest)
             (generation / 'bar-history-recent.json.gz').write_bytes(bars)
 
-            (generation / 'bar-history-recent.json.gz').unlink()
-            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
-                publish_us.verify_release_files(generation, manifest)
-            (generation / 'bar-history-recent.json.gz').write_bytes(b'')
-            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
-                publish_us.verify_release_files(generation, manifest)
+            advertised = [value.rsplit('/', 1)[1] for key, value in manifest.items() if key.endswith('Url')]
+            self.assertEqual(len(advertised), 7)
+            for name in advertised:
+                held = (generation / name).read_bytes()
+                for breaks in ((generation / name).unlink, lambda: (generation / name).write_bytes(b'')):
+                    with self.subTest(name=name):
+                        breaks()
+                        with self.assertRaisesRegex(RuntimeError, f'missing advertised artifacts: {name}$'):
+                            publish_us.verify_release_files(generation, manifest)
+                        (generation / name).write_bytes(held)
+            publish_us.verify_release_files(generation, manifest)
+
+    def test_bar_history_values_and_session_positions_are_checked(self):
+        def check(**entry):
+            bars = {'c': [100, 1], 'o': [0, 0], 'h': [0, 0], 'l': [0, 0], 'v': [10, 10]}
+            publish_us._valid_bar_history({'version': 1, 'days': [20261118, 20261119, 20261120],
+                                           'stocks': {'AAPL': {**bars, **entry}}}, 20261120, 'bars')
+        check()            # Shorter than `days` without positions: listed later, the latest sessions.
+        check(d=[0, 2])
+        for entry in ({'c': [100, 1.5]}, {'c': [100, '1']}, {'c': [100, True]}, {'v': [10, -1]}, {'d': None}, {'d': [2]},
+                      {'d': [2, 0]}, {'d': [1, 1]}, {'d': [-1, 2]}, {'d': [0, 3]}, {'d': [0, '2']}):
+            with self.subTest(entry=entry), self.assertRaises(RuntimeError):
+                check(**entry)
 
     def test_us_ipo_record_structure_and_lockup_calculation(self):
         from datetime import date, timedelta

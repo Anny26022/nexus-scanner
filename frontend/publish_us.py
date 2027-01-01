@@ -18,7 +18,6 @@ import gzip
 from datetime import date, timedelta
 import hashlib
 import json
-import math
 import os
 import shutil
 import subprocess
@@ -261,11 +260,15 @@ def _valid_bar_history(data, session_day, label):
         if len(lengths) != 1 or length <= 0 or length > len(days):
             raise RuntimeError(f'{label} has malformed bar arrays for {sym}')
         for k in ('c', 'o', 'h', 'l', 'v'):
-            for val in entry[k]:
-                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-                    raise RuntimeError(f'{label} has invalid {k} value for {sym}')
-                if k == 'v' and val < 0:
-                    raise RuntimeError(f'{label} has out-of-range {k} value for {sym}')
+            if not all(type(val) is int for val in entry[k]):  # Whole price steps and shares; a bool is not one.
+                raise RuntimeError(f'{label} has invalid {k} value for {sym}')
+        if min(entry['v']) < 0:
+            raise RuntimeError(f'{label} has out-of-range v value for {sym}')
+        # Without `d` the bars are the latest sessions in a row; with it, each bar's position in `days`, in order.
+        at = entry.get('d')
+        if 'd' in entry and (not isinstance(at, list) or len(at) != length or not all(type(p) is int for p in at)
+                             or at != sorted(set(at)) or at[0] < 0 or at[-1] >= len(days)):
+            raise RuntimeError(f'{label} has invalid session positions for {sym}')
     return data
 
 
@@ -567,8 +570,10 @@ def publish_us(root, output=OUTPUT, *, workers=0):
     # Recent daily bars of every stock, for the app's live scans.
     aligned = [row['symbol'] for row in published if row.get('historyAligned')]
     frame_of = lambda symbol: cache.frame(root, symbol, session)
-    bars = bar_history(aligned, frame_of, session) if aligned else None
-    recent_bars = bar_history(aligned, frame_of, session, RECENT_SESSIONS) if aligned else None
+    bars = bar_history(aligned, frame_of, session)
+    recent_bars = bar_history(aligned, frame_of, session, RECENT_SESSIONS)
+    if bars is None:
+        print(f'::warning::No US stock has usable daily bars for {session}; published without live scan history.', flush=True)
     digest = hashlib.sha256(b'market:us')
     digest.update(bars or b'no-bars')
     for name, data in source_bytes.items():
@@ -679,8 +684,8 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         manifest['rotationUrlTemplate'] = '/data/rotation/{hash}.json.gz'
     previous_path = output / POINTER
     refuse_older_session(json.loads(previous_path.read_text()) if previous_path.is_file() else None, session)
-    if not enabled():
-        verify_release_files(generation, manifest)
+    # Before anything is uploaded: a release that fails this leaves nothing behind in R2.
+    verify_release_files(generation, manifest)
     write_json(generation / 'release.json', manifest)
     store = None
     if enabled():
@@ -720,7 +725,6 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         # The final manifest as the revision's release.json (the app reads it for an earlier revision), then the
         # revision's files, and the pointer last.
         write_json(generation / 'release.json', manifest)
-        verify_release_files(generation, manifest)
         write_json(output / POINTER, manifest)
         upload_revision(store, generation, f'releases/{revision}')
         session_record = archive_us_session(output, manifest, store)

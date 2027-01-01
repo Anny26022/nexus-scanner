@@ -22,7 +22,9 @@ PRICES = ('Open', 'High', 'Low', 'Close')
 
 
 def bar_history(symbols, frame_of, session, sessions=SESSIONS):
-    """The file's bytes, for the last `sessions`. `frame_of(symbol)` gives a stock's daily bars through `session`, or None."""
+    """The file's bytes, for the last `sessions`. `frame_of(symbol)` gives a stock's daily bars through `session`, or None.
+
+    None when no stock qualifies, so the release names no bar files instead of empty ones."""
     frames = {}
     for symbol in symbols:
         frame = frame_of(symbol)
@@ -35,6 +37,8 @@ def bar_history(symbols, frame_of, session, sessions=SESSIONS):
             continue
         frame = frame.tail(sessions)
         frames[symbol] = (frame['Date'].dt.strftime('%Y%m%d').astype(int).to_numpy(), frame)
+    if not frames:
+        return None
     days = sorted({int(day) for held, _ in frames.values() for day in held})[-sessions:]
     position = {day: at for at, day in enumerate(days)}
     stocks = {}

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import Mock, patch
 
@@ -14,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent / 'DO NOT DELETE EDL PIPELINE'
 sys.path.insert(0, str(ROOT))
 from announcement_artifacts import put_object
 import build_chart_artifacts as builder
-from chart_publication import complete_release, inventory_bytes, inventory_names, R2Store, prepare_archives, start_object_upload, validate_announcement_objects
+from chart_publication import complete_release, inventory_bytes, inventory_names, R2_COMMAND_SECONDS, R2Store, prepare_archives, start_object_upload, validate_announcement_objects
 from filing_archives import prepare_filing_archives
 
 
@@ -257,8 +258,16 @@ class ObjectPublicationTests(unittest.TestCase):
             before = {digest: (charts / 'objects' / (digest + '.json.gz')).read_bytes() for digest in expected.values()}
             prepared = charts / '.prepared_archives'
             self.assertEqual(prepare_filing_archives(root, prepared), expected)
-            with patch('chart_publication.gzip.GzipFile', side_effect=AssertionError('recompressed')):
+            copyfile, copied = shutil.copyfile, []
+            def copy(source, target):
+                copied.append(Path(target).name)
+                return copyfile(source, target)
+            with patch('chart_publication.gzip.GzipFile', side_effect=AssertionError('recompressed')), \
+                    patch('chart_publication.shutil.copyfile', side_effect=copy):
                 self.assertEqual(prepare_archives(charts), expected)
+            # Copied under a name the background upload's *.json.gz listing skips, then renamed whole.
+            self.assertEqual(sorted(copied), sorted(digest + '.json.gz.tmp' for digest in expected.values()))
+            self.assertEqual(list((charts / 'objects').glob('*.tmp')), [])
             for digest, data in before.items():
                 self.assertEqual((charts / 'objects' / (digest + '.json.gz')).read_bytes(), data)
             (prepared / (expected['classified'] + '.json.gz')).write_bytes(b'corrupt')
@@ -503,27 +512,61 @@ class ObjectPublicationTests(unittest.TestCase):
                 self.assertNotEqual(run('check', '--one-way', '--download').returncode, 0)
                 self.assertEqual((target / 'unrelated').read_bytes(), b'keep')
 
+    def fake_rclone(self, folder, script):
+        binary = Path(folder) / 'rclone'
+        binary.write_text('#!/bin/sh\n' + script + '\n'); binary.chmod(0o755)
+        store = R2Store.__new__(R2Store); store.bucket = 'test'
+        store.env = dict(os.environ, PATH=folder + os.pathsep + os.environ['PATH'])
+        return store
+
     def test_r2_upload_avoids_post_put_head(self):
-        store = R2Store.__new__(R2Store); store.env = {}
-        with patch('chart_publication.subprocess.run') as run:
+        with tempfile.TemporaryDirectory() as folder:
+            store = self.fake_rclone(folder, 'printf "%s\\n" "$@" > "$RECORD"')
+            store.env['RECORD'] = folder + '/args'
             store.run('copyto', 'source', 'charts:test/object')
-        self.assertIn('--s3-no-head', run.call_args.args[0])
-        self.assertIn('--s3-no-check-bucket', run.call_args.args[0])
-        self.assertEqual(run.call_args.kwargs['timeout'], 2700)
-        args = run.call_args.args[0]
+            args = Path(folder, 'args').read_text().splitlines()
+        self.assertIn('--s3-no-head', args)
+        self.assertIn('--s3-no-check-bucket', args)
+        self.assertEqual(R2_COMMAND_SECONDS, 2700)
         self.assertEqual(args[args.index('--max-duration') + 1], '40m')
         self.assertEqual(args[args.index('--timeout') + 1], '1m')
-        self.assertEqual(run.call_args.args[0][-5:], ['--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE'])
+        self.assertEqual(args[-5:], ['--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE'])
 
     def test_r2_check_failure_still_propagates(self):
-        store = R2Store.__new__(R2Store); store.env = {}
-        with patch('chart_publication.subprocess.run', side_effect=RuntimeError('verification failed')):
-            with self.assertRaisesRegex(RuntimeError, 'verification failed'):
-                store.run('check', 'source', 'charts:test/object', '--download', '--checkers', '16')
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(subprocess.CalledProcessError) as failure:
+                self.fake_rclone(folder, 'exit 7').run('check', 'source', 'charts:test/object', '--download', '--checkers', '16')
+        self.assertEqual(failure.exception.returncode, 7)
 
     def test_r2_hung_command_fails_closed_with_a_bounded_subprocess(self):
-        import subprocess
-        store = R2Store.__new__(R2Store); store.env = {}
-        with patch('chart_publication.subprocess.run', side_effect=subprocess.TimeoutExpired('rclone', 2700)):
+        with tempfile.TemporaryDirectory() as folder, patch('chart_publication.R2_COMMAND_SECONDS', 0):
+            started = time.perf_counter()
             with self.assertRaisesRegex(RuntimeError, '45-minute subprocess limit'):
-                store.run('check', 'source', 'charts:test/object', '--download')
+                self.fake_rclone(folder, 'exec sleep 30').run('check', 'source', 'charts:test/object', '--download')
+            self.assertLess(time.perf_counter() - started, 10)
+
+    def test_cancelling_a_background_upload_stops_the_running_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); output = root / 'public'; output.mkdir()
+            charts = self.build(root, '2026-10-06')
+            store = self.fake_rclone(folder, 'echo "$1" >> "$RECORD"; exec sleep 30')
+            store.env['RECORD'] = folder + '/commands'
+            with patch.object(store, 'load_inventory', return_value=set()):
+                _, _, executor, future = start_object_upload(charts, output, '2026-10-06', store)
+                while not (root / 'commands').exists():
+                    time.sleep(0.01)
+                started = time.perf_counter()
+                store.cancelled.set()
+                executor.shutdown(wait=True)
+            self.assertLess(time.perf_counter() - started, 10)
+            self.assertRegex(str(future.exception()), 'cancelled')
+            self.assertEqual((root / 'commands').read_text().split(), ['copy'])  # Nothing was started after it.
+
+    def test_an_older_session_is_refused_before_its_objects_are_uploaded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); output = root / 'public'; output.mkdir()
+            (output / 'current.json').write_text(json.dumps({'revision': 'a'*64, 'sessionDate': '2026-10-07'}))
+            store = ObjectStore()
+            with self.assertRaisesRegex(RuntimeError, 'older session'):
+                start_object_upload(self.build(root, '2026-10-06'), output, '2026-10-06', store)
+            self.assertEqual(store.uploaded, [])

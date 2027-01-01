@@ -350,23 +350,22 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     include_charts = charts_enabled()
     chart_rev = chart_store = upload_executor = upload_future = None
     if include_charts:
+        validating = time.perf_counter()
         chart_rev, chart_store, upload_executor, upload_future = start_object_upload(chart_root, output, session)
+        started += time.perf_counter() - validating  # It prints its own time; keep it out of the delivery stage's.
     try:
-        manifest = _publish_after_charts(
+        return _publish_after_charts(
             root, output, workers, started, cache, starting_revision, source_bytes, issue_prices, context, session,
             presets, default, windows, delivery_bytes, cached_records, csv_payloads, chart_root, include_charts,
             chart_rev, chart_store, upload_future,
         )
     except BaseException:
-        if upload_future is not None:
-            upload_future.cancel()
         if upload_executor is not None:
-            upload_executor.shutdown(wait=False, cancel_futures=True)
+            chart_store.cancelled.set()
         raise
     finally:
         if upload_executor is not None:
             upload_executor.shutdown(wait=True)
-    return manifest
 
 
 def _publish_after_charts(

@@ -16,7 +16,7 @@ import scanner_bridge as bridge
 from chart_patterns import DETECTOR, add_chart_patterns
 from scanner_cache import ScannerCache
 from packed_snapshot import pack_snapshot
-from chart_publication import chart_preflight, charts_enabled, complete_release
+from chart_publication import charts_enabled, complete_release, start_object_upload
 from session_history import archive_daily_snapshot, offload_plain_snapshot, register_session
 from site_data import publish_site
 from revision_retention import retain_revisions
@@ -348,8 +348,32 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
                 csv_payloads[p]=delivery_bytes[str(p.relative_to(root))]
     chart_root = root / 'chart_artifacts'
     include_charts = charts_enabled()
+    chart_rev = chart_store = upload_executor = upload_future = None
     if include_charts:
-        chart_preflight(chart_root, session)
+        chart_rev, chart_store, upload_executor, upload_future = start_object_upload(chart_root, output, session)
+    try:
+        manifest = _publish_after_charts(
+            root, output, workers, started, cache, starting_revision, source_bytes, issue_prices, context, session,
+            presets, default, windows, delivery_bytes, cached_records, csv_payloads, chart_root, include_charts,
+            chart_rev, chart_store, upload_future,
+        )
+    except BaseException:
+        if upload_future is not None:
+            upload_future.cancel()
+        if upload_executor is not None:
+            upload_executor.shutdown(wait=False, cancel_futures=True)
+        raise
+    finally:
+        if upload_executor is not None:
+            upload_executor.shutdown(wait=True)
+    return manifest
+
+
+def _publish_after_charts(
+    root, output, workers, started, cache, starting_revision, source_bytes, issue_prices, context, session,
+    presets, default, windows, delivery_bytes, cached_records, csv_payloads, chart_root, include_charts,
+    chart_rev, chart_store, upload_future,
+):
     delivery=bridge._load_delivery_history(root/'delivery_history_data',None,root/'eod2_delivery_history_data',
                                           windows=windows,cached_records=cached_records,csv_payloads=csv_payloads)
     started = elapsed('delivery freezing and loading', started)
@@ -539,7 +563,10 @@ def publish(root=bridge.ROOT, output=OUTPUT, *, workers=0):
     manifest = offload_plain_snapshot(output, manifest)
     current_path = output / 'current.json'
     previous_revision = json.loads(current_path.read_text()).get('revision') if current_path.exists() else None
-    manifest = complete_release(chart_root, output, manifest)
+    manifest = complete_release(
+        chart_root, output, manifest, chart_store,
+        validated_revision=chart_rev, uploaded_objects_future=upload_future,
+    )
     if rotation_hash:
         ledger_path = root / rotation_history.LEDGER_NAME
         try:

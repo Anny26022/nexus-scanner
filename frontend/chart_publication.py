@@ -413,7 +413,26 @@ class R2Store:
             self.run('copyto', str(file), self.remote(key), '--immutable', '--checksum')
 
 
-def complete_release(chart_root, output, manifest, store=None):
+def start_object_upload(chart_root, output, session, store=None):
+    """Validate charts once and, for R2 object releases, upload immutable objects in the background."""
+    started = time.perf_counter()
+    revision = chart_revision(chart_root, session)
+    print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+    index = json.loads((chart_root / 'index.json').read_text()) if (chart_root / 'index.json').exists() else {}
+    if index.get('schemaVersion') != 2:
+        return revision, store, None, None
+    if store is None and os.environ.get('EDL_CHART_STORAGE', 'local') == 'r2':
+        store = R2Store()
+    if not store:
+        return revision, None, None, None
+    previous_path = output / 'current.json'
+    previous = json.loads(previous_path.read_text()) if previous_path.exists() else None
+    executor = ThreadPoolExecutor(max_workers=1)
+    future = executor.submit(lambda: store.upload_objects(chart_root / 'objects', store.load_inventory(previous)))
+    return revision, store, executor, future
+
+
+def complete_release(chart_root, output, manifest, store=None, *, validated_revision=None, uploaded_objects_future=None):
     """Failed uploads/archival leave the previous browser pointer intact."""
     if store is None and not charts_enabled():
         print('WARNING: R2 configuration missing (' + ', '.join(missing_r2_settings()) + '); publishing scanner data without charts.', flush=True)
@@ -425,8 +444,11 @@ def complete_release(chart_root, output, manifest, store=None):
         return manifest
     index = json.loads((chart_root / 'index.json').read_text()) if (chart_root / 'index.json').exists() else {}
     if index.get('schemaVersion') == 2:
-        return complete_object_release(chart_root, output, manifest, store)
-    revision = chart_revision(chart_root, manifest['sessionDate'])
+        return complete_object_release(
+            chart_root, output, manifest, store,
+            validated_revision=validated_revision, uploaded_objects_future=uploaded_objects_future,
+        )
+    revision = validated_revision or chart_revision(chart_root, manifest['sessionDate'])
     manifest = dict(manifest, schemaVersion=6, chartRevision=revision)
     manifest.pop('rotationHistoryObject', None)  # Legacy chart releases publish no rotation history.
     existing_release = output / 'revisions' / manifest['revision'] / 'release.json'
@@ -470,10 +492,13 @@ def complete_release(chart_root, output, manifest, store=None):
     return manifest
 
 
-def complete_object_release(chart_root, output, manifest, store=None):
-    started = time.perf_counter()
-    revision = chart_revision(chart_root, manifest['sessionDate'])
-    print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+def complete_object_release(chart_root, output, manifest, store=None, *, validated_revision=None, uploaded_objects_future=None):
+    if validated_revision is None:
+        started = time.perf_counter()
+        revision = chart_revision(chart_root, manifest['sessionDate'])
+        print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+    else:
+        revision = validated_revision
     index = json.loads((chart_root / 'index.json').read_text())
     previous_path = output / 'current.json'
     previous = json.loads(previous_path.read_text()) if previous_path.exists() else None
@@ -507,8 +532,13 @@ def complete_object_release(chart_root, output, manifest, store=None):
     if store:
         base = store.base_url
         started = time.perf_counter()
-        verified = store.load_inventory(previous)
-        files = store.upload_objects(chart_root / 'objects', verified)
+        if uploaded_objects_future is not None:
+            files = uploaded_objects_future.result()
+            if archives:
+                files = store.upload_objects(chart_root / 'objects', files)
+        else:
+            verified = store.load_inventory(previous)
+            files = store.upload_objects(chart_root / 'objects', verified)
         rotation = chart_root / 'rotation'
         if existing is None and manifest.get('rotationHistoryObject'):
             try:

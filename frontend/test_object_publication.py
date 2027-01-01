@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent / 'DO NOT DELETE EDL PIPELINE'
 sys.path.insert(0, str(ROOT))
 from announcement_artifacts import put_object
 import build_chart_artifacts as builder
-from chart_publication import complete_release, inventory_bytes, inventory_names, R2Store, prepare_archives, validate_announcement_objects
+from chart_publication import complete_release, inventory_bytes, inventory_names, R2Store, prepare_archives, start_object_upload, validate_announcement_objects
 from filing_archives import prepare_filing_archives
 
 
@@ -425,6 +425,54 @@ class ObjectPublicationTests(unittest.TestCase):
             self.assertEqual(store.load_inventory(None), set(second))
             (Path(folder) / 'verified-objects/current.txt').write_bytes(b'corrupt')
             self.assertEqual(store.load_inventory(None), set())
+
+    def test_start_object_upload_runs_single_validation_uploads_weekly_archives_and_blocks_on_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder); output = root / 'public'; output.mkdir()
+            charts = self.build(root, '2026-10-06')
+            (root / 'filing_history.json.gz').write_bytes(gzip.compress(b'{"RELIANCE":[]}'))
+
+            class TrackingStore(ObjectStore):
+                def __init__(self):
+                    super().__init__()
+                    self.upload_calls = []
+                def upload_objects(self, source, verified=()):
+                    self.upload_calls.append(set(verified))
+                    return super().upload_objects(source, verified)
+
+            store = TrackingStore()
+            with patch('chart_publication.chart_revision', wraps=sys.modules['chart_publication'].chart_revision) as validate:
+                rev, used_store, executor, future = start_object_upload(charts, output, '2026-10-06', store)
+                self.assertIs(used_store, store)
+                self.assertIsNotNone(future)
+                try:
+                    manifest = complete_release(
+                        charts, output, {'revision': 'a'*64, 'sessionDate': '2026-10-06'},
+                        store, validated_revision=rev, uploaded_objects_future=future,
+                    )
+                finally:
+                    executor.shutdown(wait=True)
+            self.assertEqual(validate.call_count, 1)
+            # First call uploads chart objects; second call uploads the weekly archive created during complete_release.
+            self.assertEqual(len(store.upload_calls), 2)
+            self.assertIn('archives', store.references[f"releases/{'a'*64}/index.json"])
+            self.assertIn('dataIndexUrl', manifest)
+
+            # A failed background upload must prevent release writes and leave current.json intact.
+            before = (output / 'current.json').read_bytes()
+            failing_store = TrackingStore()
+            failing_store.upload_objects = lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError('r2 down'))
+            rev2, _, ex2, fut2 = start_object_upload(charts, output, '2026-10-06', failing_store)
+            try:
+                with self.assertRaisesRegex(RuntimeError, 'r2 down'):
+                    complete_release(
+                        charts, output, {'revision': 'b'*64, 'sessionDate': '2026-10-06'},
+                        failing_store, validated_revision=rev2, uploaded_objects_future=fut2,
+                    )
+            finally:
+                ex2.shutdown(wait=True)
+            self.assertEqual(failing_store.references, {})
+            self.assertEqual((output / 'current.json').read_bytes(), before)
 
     @unittest.skipUnless(os.environ.get('RCLONE_TEST_BINARY') or shutil.which('rclone'), 'rclone is not installed')
     def test_real_rclone_targeted_copy_and_download_check_preserve_integrity(self):

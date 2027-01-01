@@ -393,6 +393,15 @@ class TransformTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 enrich_fno_data.fetch_lot_sizes('build')
 
+    def test_fno_lot_sizes_rejects_missing_first_page_and_duplicate_pages(self):
+        with mock.patch('enrich_fno_data.get_next_data', return_value={}):
+            with self.assertRaises(RuntimeError):
+                enrich_fno_data.fetch_lot_sizes('build')
+        dup = {'pageProps': {'totalPages': 2, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}}
+        with mock.patch('enrich_fno_data.get_next_data', return_value=dup):
+            with self.assertRaises(RuntimeError):
+                enrich_fno_data.fetch_lot_sizes('build')
+
     def test_historical_metrics_do_not_replace_live_scanner_values(self):
         stock = {"rupee_volume": 1000.0, "sma10": 101.0, "sma20": 102.0, "sma50": 103.0, "sma200": 104.0}
         merge_historical_metrics(stock, {

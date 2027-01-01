@@ -32,11 +32,19 @@ def get_next_data(build_id, page_path, timeout=15, params=None):
 
 
 def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, retries=2):
-    """Fetch all paginated Next.js pages when `totalPages` > 1, retrying and failing on incomplete pages."""
+    """Fetch all paginated Next.js pages when `totalPages` > 1, retrying and failing on incomplete or duplicate pages."""
     fetch = fetcher or get_next_data
-    first = fetch(build_id, page_path)
+    first = {}
+    for _ in range(retries + 1):
+        candidate = fetch(build_id, page_path)
+        if isinstance(candidate, dict) and candidate:
+            first = candidate
+            break
+    if not first and build_id:
+        raise RuntimeError(f"Failed to fetch first page for {page_path}")
     page_props = first.get("pageProps", {}) if isinstance(first, dict) else {}
     items = list(page_props.get(list_key, []) or [])
+    prev_page_items = items
     try:
         total_pages = max(1, int(page_props.get("totalPages") or 1))
     except (TypeError, ValueError):
@@ -47,12 +55,13 @@ def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, 
             more = fetch(build_id, page_path, params={"page": page})
             more_props = more.get("pageProps", {}) if isinstance(more, dict) else {}
             candidate = more_props.get(list_key)
-            if isinstance(candidate, list) and candidate:
+            if isinstance(candidate, list) and candidate and candidate != prev_page_items:
                 page_items = candidate
                 break
         if not page_items:
-            raise RuntimeError(f"Incomplete Next.js pagination for {page_path}: page {page}/{total_pages} missing")
+            raise RuntimeError(f"Incomplete Next.js pagination for {page_path}: page {page}/{total_pages} missing or duplicate")
         items.extend(page_items)
+        prev_page_items = page_items
     return items
 
 

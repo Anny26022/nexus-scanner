@@ -241,6 +241,21 @@ def refuse_older_session(previous, session):
         raise RuntimeError(f'Refusing to publish US session {session} over the current {previous["sessionDate"]} release')
 
 
+def verify_release_files(generation, manifest):
+    """Ensure every revision-scoped file named in `manifest` exists on disk and is non-empty before publication."""
+    prefix = f"/data/revisions/{manifest['revision']}/"
+    missing = []
+    for key, value in manifest.items():
+        if not key.endswith('Url') or not isinstance(value, str) or not value.startswith(prefix):
+            continue
+        rel = value[len(prefix):]
+        path = generation / rel
+        if not path.is_file() or path.stat().st_size == 0:
+            missing.append(rel)
+    if missing:
+        raise RuntimeError(f"Release {manifest['revision'][:12]} missing advertised artifacts: {', '.join(missing)}")
+
+
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
                  earnings_calendar=False, benchmark=False, dhan_ids=False, bars=False, recent_from=None):
     base = f'/data/revisions/{revision}'
@@ -605,6 +620,7 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         manifest['rotationUrlTemplate'] = '/data/rotation/{hash}.json.gz'
     previous_path = output / POINTER
     refuse_older_session(json.loads(previous_path.read_text()) if previous_path.is_file() else None, session)
+    verify_release_files(generation, manifest)
     write_json(generation / 'release.json', manifest)
     store = None
     if enabled():
@@ -644,6 +660,7 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         # The final manifest as the revision's release.json (the app reads it for an earlier revision), then the
         # revision's files, and the pointer last.
         write_json(generation / 'release.json', manifest)
+        verify_release_files(generation, manifest)
         write_json(output / POINTER, manifest)
         upload_revision(store, generation, f'releases/{revision}')
         session_record = archive_us_session(output, manifest, store)

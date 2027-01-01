@@ -387,6 +387,22 @@ class PublishUsTests(unittest.TestCase):
         self.assertEqual(with_benchmark['benchmarkUrl'], f"/data/revisions/{'a' * 64}/benchmark.json.gz")
         self.assertNotIn('benchmarkUrl', publish_us.manifest_for('a' * 64, '2026-11-20', 10))
 
+    def test_verify_release_files_rejects_missing_or_empty_advertised_artifacts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            generation = Path(folder)
+            revision = 'a' * 64
+            manifest = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261110)
+            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz',
+                         'dhan-ids.json', 'bar-history.json.gz', 'bar-history-recent.json.gz'):
+                (generation / name).write_bytes(b'ok')
+            publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').write_bytes(b'')
+            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                publish_us.verify_release_files(generation, manifest)
+
     def test_us_ipo_record_structure_and_lockup_calculation(self):
         from datetime import date, timedelta
         sess_date = date.fromisoformat('2026-11-09')

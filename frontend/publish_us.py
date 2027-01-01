@@ -18,6 +18,7 @@ import gzip
 from datetime import date, timedelta
 import hashlib
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -256,8 +257,15 @@ def _valid_bar_history(data, session_day, label):
         if not isinstance(sym, str) or not sym or not isinstance(entry, dict):
             raise RuntimeError(f'{label} has invalid stock entry')
         lengths = {len(entry.get(k)) if isinstance(entry.get(k), list) else -1 for k in ('c', 'o', 'h', 'l', 'v')}
-        if len(lengths) != 1 or next(iter(lengths)) <= 0:
+        length = next(iter(lengths))
+        if len(lengths) != 1 or length <= 0 or length > len(days):
             raise RuntimeError(f'{label} has malformed bar arrays for {sym}')
+        for k in ('c', 'o', 'h', 'l', 'v'):
+            for val in entry[k]:
+                if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                    raise RuntimeError(f'{label} has invalid {k} value for {sym}')
+                if k == 'v' and val < 0:
+                    raise RuntimeError(f'{label} has out-of-range {k} value for {sym}')
     return data
 
 
@@ -289,8 +297,20 @@ def verify_release_files(generation, manifest):
         recent_bars = _valid_bar_history(json.loads(gzip.decompress((generation / 'bar-history-recent.json.gz').read_bytes())), session_day, 'bar-history-recent.json.gz')
         if manifest.get('recentBarHistoryFrom') != recent_bars['days'][0]:
             raise RuntimeError('recentBarHistoryFrom does not match bar-history-recent.json.gz')
-        if full_bars is not None and set(recent_bars['stocks']) != set(full_bars['stocks']):
-            raise RuntimeError('bar-history-recent.json.gz stocks do not match bar-history.json.gz')
+        if full_bars is not None:
+            if set(recent_bars['stocks']) != set(full_bars['stocks']):
+                raise RuntimeError('bar-history-recent.json.gz stocks do not match bar-history.json.gz')
+            if recent_bars['days'] != full_bars['days'][-len(recent_bars['days']):]:
+                raise RuntimeError('bar-history-recent.json.gz days do not match bar-history.json.gz')
+            for sym, recent_entry in recent_bars['stocks'].items():
+                full_entry = full_bars['stocks'][sym]
+                n = len(recent_entry['c'])
+                offset = len(full_entry['c']) - n
+                if n > len(full_entry['c']) or sum(full_entry['c'][:offset + 1]) != recent_entry['c'][0] or recent_entry['c'][1:] != full_entry['c'][offset + 1:]:
+                    raise RuntimeError(f'bar-history-recent.json.gz c does not match bar-history.json.gz for {sym}')
+                for k in ('o', 'h', 'l', 'v'):
+                    if len(recent_entry[k]) != n or recent_entry[k] != full_entry[k][offset:]:
+                        raise RuntimeError(f'bar-history-recent.json.gz {k} does not match bar-history.json.gz for {sym}')
 
 
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,

@@ -392,7 +392,7 @@ class PublishUsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             generation = Path(folder)
             revision = 'a' * 64
-            manifest = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261110)
+            manifest = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261120)
             for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
                 (generation / name).write_bytes(b'ok')
             (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
@@ -403,6 +403,20 @@ class PublishUsTests(unittest.TestCase):
             (generation / 'bar-history.json.gz').write_bytes(bars)
             (generation / 'bar-history-recent.json.gz').write_bytes(bars)
             publish_us.verify_release_files(generation, manifest)
+
+            bad_from = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261110)
+            with self.assertRaisesRegex(RuntimeError, 'recentBarHistoryFrom'):
+                publish_us.verify_release_files(generation, bad_from)
+
+            for bad_payload in (
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [90, 100], 'o': [0, 0], 'h': [0, 0], 'l': [0, 0], 'v': [10, 10]}}},
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [None], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}}},
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [99], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}}},
+            ):
+                (generation / 'bar-history-recent.json.gz').write_bytes(gzip.compress(json.dumps(bad_payload).encode()))
+                with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                    publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
 
             (generation / 'dhan-ids.json').write_text('{"AAPL":null}')
             with self.assertRaisesRegex(RuntimeError, 'dhan-ids.json'):

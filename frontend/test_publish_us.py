@@ -132,13 +132,14 @@ class PublishUsTests(unittest.TestCase):
         kept = ('release.json', 'stocks.json.gz', 'bar-history-audit.json.gz', 'financial-history.json.gz', 'financial-history/bar-history.json.gz')
         with tempfile.TemporaryDirectory() as tmp:
             bucket = Path(tmp)
-            for release, days in (('live', 30), ('previous', 4), ('old', 6), ('older', 60)):
+            live, previous, old, older = 'a' * 64, 'b' * 64, 'c' * 64, 'd' * 64
+            for release, days in ((live, 30), (previous, 4), (old, 6), (older, 60), ('archive-manual', 60)):
                 for name in (*kept, *bars):
                     path = bucket / 'releases' / release / name
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text('x')
                     os.utime(path, (time.time() - days * 86_400,) * 2)
-            other = bucket / 'objects' / 'old' / bars[0]
+            other = bucket / 'objects' / old / bars[0]
             other.parent.mkdir(parents=True)
             other.write_text('x')
             os.utime(other, (0, 0))
@@ -148,11 +149,11 @@ class PublishUsTests(unittest.TestCase):
 
                 def cache_command(self, *args):
                     return subprocess.run([shutil.which('rclone'), *args], check=True, capture_output=True, timeout=60).stdout
-            publish_us.prune_bar_histories(Store(), 'live')
+            publish_us.prune_bar_histories(Store(), live)
             names = lambda release: {path.relative_to(bucket / 'releases' / release).as_posix() for path in (bucket / 'releases' / release).rglob('*.*') if path.is_file()}
-            for release in ('old', 'older'):
+            for release in (old, older):
                 self.assertEqual(names(release), set(kept))
-            for release in ('live', 'previous'):
+            for release in (live, previous, 'archive-manual'):
                 self.assertEqual(names(release), {*kept, *bars})
             self.assertTrue(other.is_file())
 
@@ -395,15 +396,24 @@ class PublishUsTests(unittest.TestCase):
             for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
                 (generation / name).write_bytes(b'ok')
             (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
-            bars = gzip.compress(json.dumps({'version': 1, 'days': [20261110], 'stocks': {'AAPL': {'c': [100]}}}).encode())
+            bars = gzip.compress(json.dumps({
+                'version': 1, 'days': [20261120],
+                'stocks': {'AAPL': {'c': [100], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}},
+            }).encode())
             (generation / 'bar-history.json.gz').write_bytes(bars)
             (generation / 'bar-history-recent.json.gz').write_bytes(bars)
             publish_us.verify_release_files(generation, manifest)
 
-            (generation / 'dhan-ids.json').write_text('{}')
+            (generation / 'dhan-ids.json').write_text('{"AAPL":null}')
             with self.assertRaisesRegex(RuntimeError, 'dhan-ids.json'):
                 publish_us.verify_release_files(generation, manifest)
             (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
+
+            bad_bars = gzip.compress(json.dumps({'version': 1, 'days': [20250101], 'stocks': {'AAPL': {'c': [100]}}}).encode())
+            (generation / 'bar-history-recent.json.gz').write_bytes(bad_bars)
+            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
 
             (generation / 'bar-history-recent.json.gz').unlink()
             with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):

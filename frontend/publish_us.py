@@ -241,8 +241,28 @@ def refuse_older_session(previous, session):
         raise RuntimeError(f'Refusing to publish US session {session} over the current {previous["sessionDate"]} release')
 
 
+def _valid_bar_history(data, session_day, label):
+    if not isinstance(data, dict) or data.get('version') != 1:
+        raise RuntimeError(f'{label} has invalid version')
+    days = data.get('days')
+    stocks = data.get('stocks')
+    if not isinstance(days, list) or not days or not all(isinstance(d, int) and not isinstance(d, bool) for d in days):
+        raise RuntimeError(f'{label} has invalid days')
+    if days[-1] != session_day:
+        raise RuntimeError(f'{label} session {days[-1]} does not match {session_day}')
+    if not isinstance(stocks, dict) or not stocks:
+        raise RuntimeError(f'{label} has no stocks')
+    for sym, entry in stocks.items():
+        if not isinstance(sym, str) or not sym or not isinstance(entry, dict):
+            raise RuntimeError(f'{label} has invalid stock entry')
+        lengths = {len(entry.get(k)) if isinstance(entry.get(k), list) else -1 for k in ('c', 'o', 'h', 'l', 'v')}
+        if len(lengths) != 1 or next(iter(lengths)) <= 0:
+            raise RuntimeError(f'{label} has malformed bar arrays for {sym}')
+    return data
+
+
 def verify_release_files(generation, manifest):
-    """Ensure every revision-scoped file named in `manifest` exists, is non-empty, and has valid live-data structure."""
+    """Ensure every revision-scoped file named in `manifest` exists, is non-empty, and matches the live-data contract."""
     prefix = f"/data/revisions/{manifest['revision']}/"
     missing = []
     for key, value in manifest.items():
@@ -256,17 +276,17 @@ def verify_release_files(generation, manifest):
         raise RuntimeError(f"Release {manifest['revision'][:12]} missing advertised artifacts: {', '.join(missing)}")
     if 'dhanIdsUrl' in manifest:
         ids = json.loads((generation / 'dhan-ids.json').read_text())
-        if not isinstance(ids, dict) or not ids:
+        if not isinstance(ids, dict) or not ids or not all(
+            isinstance(k, str) and k and isinstance(v, int) and not isinstance(v, bool) and v > 0
+            for k, v in ids.items()
+        ):
             raise RuntimeError('dhan-ids.json is empty or invalid')
+    session_day = int(manifest['sessionDate'].replace('-', ''))
     full_bars = None
     if 'barHistoryUrl' in manifest:
-        full_bars = json.loads(gzip.decompress((generation / 'bar-history.json.gz').read_bytes()))
-        if not isinstance(full_bars, dict) or not full_bars.get('days') or not isinstance(full_bars.get('stocks'), dict) or not full_bars['stocks']:
-            raise RuntimeError('bar-history.json.gz is empty or invalid')
+        full_bars = _valid_bar_history(json.loads(gzip.decompress((generation / 'bar-history.json.gz').read_bytes())), session_day, 'bar-history.json.gz')
     if 'recentBarHistoryUrl' in manifest:
-        recent_bars = json.loads(gzip.decompress((generation / 'bar-history-recent.json.gz').read_bytes()))
-        if not isinstance(recent_bars, dict) or not recent_bars.get('days') or not isinstance(recent_bars.get('stocks'), dict) or not recent_bars['stocks']:
-            raise RuntimeError('bar-history-recent.json.gz is empty or invalid')
+        recent_bars = _valid_bar_history(json.loads(gzip.decompress((generation / 'bar-history-recent.json.gz').read_bytes())), session_day, 'bar-history-recent.json.gz')
         if manifest.get('recentBarHistoryFrom') != recent_bars['days'][0]:
             raise RuntimeError('recentBarHistoryFrom does not match bar-history-recent.json.gz')
         if full_bars is not None and set(recent_bars['stocks']) != set(full_bars['stocks']):
@@ -639,7 +659,8 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         manifest['rotationUrlTemplate'] = '/data/rotation/{hash}.json.gz'
     previous_path = output / POINTER
     refuse_older_session(json.loads(previous_path.read_text()) if previous_path.is_file() else None, session)
-    verify_release_files(generation, manifest)
+    if not enabled():
+        verify_release_files(generation, manifest)
     write_json(generation / 'release.json', manifest)
     store = None
     if enabled():

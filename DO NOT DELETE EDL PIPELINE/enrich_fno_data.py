@@ -109,7 +109,11 @@ def main():
     print(f"  BuildId: {build_id}")
 
     print("Fetching F&O lot sizes...")
-    lot_map = fetch_lot_sizes(build_id)
+    try:
+        lot_map = fetch_lot_sizes(build_id)
+    except RuntimeError as error:
+        print(f"F&O lot size fetch incomplete ({error}); refusing to save partial lot sizes.")
+        return False
     print(f"  Got lot sizes for {len(lot_map)} instruments.")
 
     print("Fetching F&O expiry calendar...")

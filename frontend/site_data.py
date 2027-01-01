@@ -119,13 +119,13 @@ def upload_revision(store, source, key):
     # Local development keeps charts under revisions/<rev>/charts/; R2 releases store them as objects.
     skip = ('--filter', '- charts/**', '--filter', '- *.tmp')
     store.run('copy', str(source), remote, *skip, '--filter', '+ *.json.gz', '--filter', '- *',
-              '--transfers', '32', '--checkers', '32', '--immutable', '--checksum', '--metadata',
+              '--transfers', '64', '--checkers', '64', '--immutable', '--checksum', '--metadata',
               '--metadata-set', 'content-type=application/gzip', '--metadata-set', IMMUTABLE)
     store.run('copy', str(source), remote, *skip, '--filter', '+ *.json', '--filter', '- *',
-              '--transfers', '16', '--checkers', '16', '--immutable', '--checksum', '--metadata',
+              '--transfers', '32', '--checkers', '32', '--immutable', '--checksum', '--metadata',
               '--metadata-set', 'content-type=application/json', '--metadata-set', IMMUTABLE)
     store.run('check', str(source), remote, *skip, '--filter', '+ *.json', '--filter', '+ *.json.gz',
-              '--filter', '- *', '--one-way', '--download', '--checkers', '32')
+              '--filter', '- *', '--one-way', '--download', '--checkers', '64')
 
 
 def publish_release(store, output, manifest):

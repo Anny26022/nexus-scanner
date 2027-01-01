@@ -11,7 +11,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 import re
 
-from dhan_next_utils import get_build_id, get_next_data
+from dhan_next_utils import get_build_id, get_next_data, get_next_data_pages
 from pipeline_utils import BASE_DIR, load_json, save_json
 
 MASTER_JSON = os.path.join(BASE_DIR, "all_stocks_fundamental_analysis.json")
@@ -33,13 +33,12 @@ def ist_today():
 
 
 def fetch_lot_sizes(build_id):
-    """Fetch current F&O lot sizes. Returns {symbol: lot_size_current_month}."""
+    """Fetch current F&O lot sizes across all paginated Dhan pages. Returns {symbol: lot_size_current_month}."""
     lot_map = {}
     if not build_id:
         return lot_map
 
-    data = get_next_data(build_id, "nse-fno-lot-size")
-    instruments = data.get("pageProps", {}).get("listData", [])
+    instruments = get_next_data_pages(build_id, "nse-fno-lot-size", fetcher=get_next_data)
     for item in instruments:
         sym = normalized_symbol(item.get("sym"))
         fo_contracts = item.get("fo_dt", [])
@@ -110,7 +109,11 @@ def main():
     print(f"  BuildId: {build_id}")
 
     print("Fetching F&O lot sizes...")
-    lot_map = fetch_lot_sizes(build_id)
+    try:
+        lot_map = fetch_lot_sizes(build_id)
+    except RuntimeError as error:
+        print(f"F&O lot size fetch incomplete ({error}); refusing to save partial lot sizes.")
+        return False
     print(f"  Got lot sizes for {len(lot_map)} instruments.")
 
     print("Fetching F&O expiry calendar...")

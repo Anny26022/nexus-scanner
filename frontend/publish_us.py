@@ -272,6 +272,11 @@ def _valid_bar_history(data, session_day, label):
     return data
 
 
+def _held_days(days, entry):
+    """The sessions an entry's bars belong to, as the app places them."""
+    return [days[at] for at in entry['d']] if 'd' in entry else days[-len(entry['c']):]
+
+
 def verify_release_files(generation, manifest):
     """Ensure every revision-scoped file named in `manifest` exists, is non-empty, and matches the live-data contract."""
     prefix = f"/data/revisions/{manifest['revision']}/"
@@ -309,6 +314,8 @@ def verify_release_files(generation, manifest):
                 full_entry = full_bars['stocks'][sym]
                 n = len(recent_entry['c'])
                 offset = len(full_entry['c']) - n
+                if _held_days(recent_bars['days'], recent_entry) != _held_days(full_bars['days'], full_entry)[max(offset, 0):]:
+                    raise RuntimeError(f'bar-history-recent.json.gz sessions do not match bar-history.json.gz for {sym}')
                 if n > len(full_entry['c']) or sum(full_entry['c'][:offset + 1]) != recent_entry['c'][0] or recent_entry['c'][1:] != full_entry['c'][offset + 1:]:
                     raise RuntimeError(f'bar-history-recent.json.gz c does not match bar-history.json.gz for {sym}')
                 for k in ('o', 'h', 'l', 'v'):

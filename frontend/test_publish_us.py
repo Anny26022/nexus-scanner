@@ -453,6 +453,25 @@ class PublishUsTests(unittest.TestCase):
                         (generation / name).write_bytes(held)
             publish_us.verify_release_files(generation, manifest)
 
+    def test_both_bar_files_must_place_a_stock_on_the_same_sessions(self):
+        days = ['2026-11-18', '2026-11-19', '2026-11-20']
+        gap = frame([days[0], days[2]], [5, 6])
+        frames = {'FULL': frame(days, [10, 11, 12]), 'GAP': gap}
+        with tempfile.TemporaryDirectory() as folder:
+            generation = Path(folder)
+            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
+                (generation / name).write_bytes(b'ok')
+            full, recent = (bar_history(frames, frames.get, days[-1], sessions) for sessions in (300, 2))
+            (generation / 'bar-history.json.gz').write_bytes(full)
+            (generation / 'bar-history-recent.json.gz').write_bytes(recent)
+            manifest = publish_us.manifest_for('a' * 64, days[-1], 2, bars=True, recent_from=20261119)
+            publish_us.verify_release_files(generation, manifest)
+            # The same prices, one session early: only the position gives it away.
+            shifted = json.loads(gzip.decompress(recent)); shifted['stocks']['GAP']['d'] = [0]
+            (generation / 'bar-history-recent.json.gz').write_bytes(gzip.compress(json.dumps(shifted).encode()))
+            with self.assertRaisesRegex(RuntimeError, 'sessions do not match .* for GAP'):
+                publish_us.verify_release_files(generation, manifest)
+
     def test_bar_history_values_and_session_positions_are_checked(self):
         def check(**entry):
             bars = {'c': [100, 1], 'o': [0, 0], 'h': [0, 0], 'l': [0, 0], 'v': [10, 10]}

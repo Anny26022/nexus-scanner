@@ -14,7 +14,10 @@ def is_lot_size_list(items):
 
 
 def load_instrument_list(build_id):
-    instrument_list = get_next_data_pages(build_id, NEXT_PAGE, fetcher=get_next_data)
+    try:
+        instrument_list = get_next_data_pages(build_id, NEXT_PAGE, fetcher=get_next_data)
+    except RuntimeError:
+        instrument_list = []
     if instrument_list:
         return instrument_list
 

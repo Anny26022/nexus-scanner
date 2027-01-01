@@ -397,10 +397,29 @@ class TransformTests(unittest.TestCase):
         with mock.patch('enrich_fno_data.get_next_data', return_value={}):
             with self.assertRaises(RuntimeError):
                 enrich_fno_data.fetch_lot_sizes('build')
+        empty_list = {'pageProps': {'totalPages': 2, 'listData': []}}
+        with mock.patch('enrich_fno_data.get_next_data', return_value=empty_list):
+            with self.assertRaises(RuntimeError):
+                enrich_fno_data.fetch_lot_sizes('build')
         dup = {'pageProps': {'totalPages': 2, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}}
         with mock.patch('enrich_fno_data.get_next_data', return_value=dup):
             with self.assertRaises(RuntimeError):
                 enrich_fno_data.fetch_lot_sizes('build')
+        non_consec = {
+            None: {'pageProps': {'totalPages': 3, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}},
+            2: {'pageProps': {'totalPages': 3, 'listData': [{'sym': 'TCS', 'fo_dt': [{'ls': 175}]}]}},
+            3: {'pageProps': {'totalPages': 3, 'listData': [{'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]}]}},
+        }
+        with mock.patch('enrich_fno_data.get_next_data', side_effect=lambda _b, _p, params=None: non_consec[None if not params else params['page']]):
+            with self.assertRaises(RuntimeError):
+                enrich_fno_data.fetch_lot_sizes('build')
+
+    def test_standalone_fno_script_falls_back_to_html_when_json_fails(self):
+        import fetch_fno_lot_sizes
+        fallback_items = [{'sym': f'SYM{i}', 'fo_dt': [{'ls': 10}]} for i in range(11)]
+        with mock.patch('fetch_fno_lot_sizes.get_next_data', return_value={}), \
+             mock.patch('fetch_fno_lot_sizes.get_embedded_next_data', return_value={'props': {'pageProps': {'listData': fallback_items}}}):
+            self.assertEqual(fetch_fno_lot_sizes.load_instrument_list('build'), fallback_items)
 
     def test_historical_metrics_do_not_replace_live_scanner_values(self):
         stock = {"rupee_volume": 1000.0, "sma10": 101.0, "sma20": 102.0, "sma50": 103.0, "sma200": 104.0}

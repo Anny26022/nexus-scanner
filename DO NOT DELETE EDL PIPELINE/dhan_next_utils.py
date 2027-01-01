@@ -37,14 +37,15 @@ def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, 
     first = {}
     for _ in range(retries + 1):
         candidate = fetch(build_id, page_path)
-        if isinstance(candidate, dict) and candidate:
+        candidate_props = candidate.get("pageProps", {}) if isinstance(candidate, dict) else {}
+        if isinstance(candidate, dict) and candidate and not (list_key in candidate_props and not candidate_props.get(list_key)):
             first = candidate
             break
     if not first and build_id:
         raise RuntimeError(f"Failed to fetch first page for {page_path}")
     page_props = first.get("pageProps", {}) if isinstance(first, dict) else {}
     items = list(page_props.get(list_key, []) or [])
-    prev_page_items = items
+    seen_pages = {json.dumps(items, sort_keys=True, default=str)}
     try:
         total_pages = max(1, int(page_props.get("totalPages") or 1))
     except (TypeError, ValueError):
@@ -55,13 +56,15 @@ def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None, 
             more = fetch(build_id, page_path, params={"page": page})
             more_props = more.get("pageProps", {}) if isinstance(more, dict) else {}
             candidate = more_props.get(list_key)
-            if isinstance(candidate, list) and candidate and candidate != prev_page_items:
-                page_items = candidate
-                break
+            if isinstance(candidate, list) and candidate:
+                page_key = json.dumps(candidate, sort_keys=True, default=str)
+                if page_key not in seen_pages:
+                    page_items = candidate
+                    seen_pages.add(page_key)
+                    break
         if not page_items:
             raise RuntimeError(f"Incomplete Next.js pagination for {page_path}: page {page}/{total_pages} missing or duplicate")
         items.extend(page_items)
-        prev_page_items = page_items
     return items
 
 

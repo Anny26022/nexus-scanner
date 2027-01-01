@@ -367,6 +367,20 @@ class TransformTests(unittest.TestCase):
                 self.assertTrue(enrich_fno_data.main())
             self.assertEqual(load_json(master)[0]['Next Expiry'], '2099-09-29')
 
+    def test_fno_lot_sizes_reads_every_paginated_page(self):
+        pages = {
+            None: {'pageProps': {'totalPages': 2, 'listData': [
+                {'sym': 'ABB-EQ', 'fo_dt': [{'ls': 125}]},
+            ]}},
+            2: {'pageProps': {'totalPages': 2, 'listData': [
+                {'sym': 'TCS', 'fo_dt': [{'ls': 175}]},
+            ]}},
+        }
+        def fake_next_data(_build_id, _path, params=None):
+            return pages[None if not params else params['page']]
+        with mock.patch('enrich_fno_data.get_next_data', side_effect=fake_next_data):
+            self.assertEqual(enrich_fno_data.fetch_lot_sizes('build'), {'ABB': 125, 'TCS': 175})
+
     def test_historical_metrics_do_not_replace_live_scanner_values(self):
         stock = {"rupee_volume": 1000.0, "sma10": 101.0, "sma20": 102.0, "sma50": 103.0, "sma200": 104.0}
         merge_historical_metrics(stock, {

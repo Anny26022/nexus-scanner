@@ -20,15 +20,35 @@ def get_build_id(page_url):
         return None
 
 
-def get_next_data(build_id, page_path, timeout=15):
+def get_next_data(build_id, page_path, timeout=15, params=None):
     if not build_id:
         return {}
     url = f"https://dhan.co/_next/data/{build_id}/{page_path}.json"
     try:
-        response = requests.get(url, headers=user_agent_headers(), timeout=timeout)
+        response = requests.get(url, headers=user_agent_headers(), params=params, timeout=timeout)
         return response.json() if response.status_code == 200 else {}
     except Exception:
         return {}
+
+
+def get_next_data_pages(build_id, page_path, list_key="listData", fetcher=None):
+    """Fetch all paginated Next.js pages when `totalPages` > 1, preserving single-page mocks."""
+    fetch = fetcher or get_next_data
+    first = fetch(build_id, page_path)
+    page_props = first.get("pageProps", {}) if isinstance(first, dict) else {}
+    items = list(page_props.get(list_key, []) or [])
+    try:
+        total_pages = max(1, int(page_props.get("totalPages") or 1))
+    except (TypeError, ValueError):
+        total_pages = 1
+    for page in range(2, total_pages + 1):
+        more = fetch(build_id, page_path, params={"page": page})
+        more_props = more.get("pageProps", {}) if isinstance(more, dict) else {}
+        page_items = more_props.get(list_key) or []
+        if not page_items:
+            break
+        items.extend(page_items)
+    return items
 
 
 def get_embedded_next_data(page_url, timeout=15):

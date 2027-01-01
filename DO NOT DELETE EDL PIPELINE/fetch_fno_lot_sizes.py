@@ -1,6 +1,6 @@
 import sys
 
-from dhan_next_utils import find_nested_list, get_build_id, get_embedded_next_data, get_next_data
+from dhan_next_utils import find_nested_list, get_build_id, get_embedded_next_data, get_next_data, get_next_data_pages
 from pipeline_utils import save_json
 
 
@@ -14,8 +14,7 @@ def is_lot_size_list(items):
 
 
 def load_instrument_list(build_id):
-    data = get_next_data(build_id, NEXT_PAGE)
-    instrument_list = data.get("pageProps", {}).get("listData", [])
+    instrument_list = get_next_data_pages(build_id, NEXT_PAGE, fetcher=get_next_data)
     if instrument_list:
         return instrument_list
 

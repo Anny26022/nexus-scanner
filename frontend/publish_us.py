@@ -242,7 +242,7 @@ def refuse_older_session(previous, session):
 
 
 def verify_release_files(generation, manifest):
-    """Ensure every revision-scoped file named in `manifest` exists on disk and is non-empty before publication."""
+    """Ensure every revision-scoped file named in `manifest` exists, is non-empty, and has valid live-data structure."""
     prefix = f"/data/revisions/{manifest['revision']}/"
     missing = []
     for key, value in manifest.items():
@@ -254,6 +254,23 @@ def verify_release_files(generation, manifest):
             missing.append(rel)
     if missing:
         raise RuntimeError(f"Release {manifest['revision'][:12]} missing advertised artifacts: {', '.join(missing)}")
+    if 'dhanIdsUrl' in manifest:
+        ids = json.loads((generation / 'dhan-ids.json').read_text())
+        if not isinstance(ids, dict) or not ids:
+            raise RuntimeError('dhan-ids.json is empty or invalid')
+    full_bars = None
+    if 'barHistoryUrl' in manifest:
+        full_bars = json.loads(gzip.decompress((generation / 'bar-history.json.gz').read_bytes()))
+        if not isinstance(full_bars, dict) or not full_bars.get('days') or not isinstance(full_bars.get('stocks'), dict) or not full_bars['stocks']:
+            raise RuntimeError('bar-history.json.gz is empty or invalid')
+    if 'recentBarHistoryUrl' in manifest:
+        recent_bars = json.loads(gzip.decompress((generation / 'bar-history-recent.json.gz').read_bytes()))
+        if not isinstance(recent_bars, dict) or not recent_bars.get('days') or not isinstance(recent_bars.get('stocks'), dict) or not recent_bars['stocks']:
+            raise RuntimeError('bar-history-recent.json.gz is empty or invalid')
+        if manifest.get('recentBarHistoryFrom') != recent_bars['days'][0]:
+            raise RuntimeError('recentBarHistoryFrom does not match bar-history-recent.json.gz')
+        if full_bars is not None and set(recent_bars['stocks']) != set(full_bars['stocks']):
+            raise RuntimeError('bar-history-recent.json.gz stocks do not match bar-history.json.gz')
 
 
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
@@ -441,9 +458,11 @@ def prune_bar_histories(store, live):
     """
     try:
         # The first filter that matches decides. The live release can be old itself: an unchanged one published again.
-        # Only each release's own level: financial-history/ below it holds a file for every stock.
-        store.cache_command('delete', store.remote('releases'), '--filter', f'- /{live}/**', '--filter', '+ /*/bar-history.json.gz',
-                            '--filter', '+ /*/bar-history-recent.json.gz', '--filter', '- *',
+        # Only 64-hex-char release revision directories at depth 2; never match non-revision folders or financial-history/.
+        rev_glob = '{{[0-9a-f]{64}}}'
+        store.cache_command('delete', store.remote('releases'), '--filter', f'- /{live}/**',
+                            '--filter', f'+ /{rev_glob}/bar-history.json.gz',
+                            '--filter', f'+ /{rev_glob}/bar-history-recent.json.gz', '--filter', '- *',
                             '--max-depth', '2', '--min-age', f'{BAR_HISTORY_DAYS}d', '--use-server-modtime')
     except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
         print(f'WARNING: old US bar history not deleted: {error}', flush=True)

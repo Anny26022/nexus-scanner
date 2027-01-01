@@ -392,10 +392,19 @@ class PublishUsTests(unittest.TestCase):
             generation = Path(folder)
             revision = 'a' * 64
             manifest = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261110)
-            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz',
-                         'dhan-ids.json', 'bar-history.json.gz', 'bar-history-recent.json.gz'):
+            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
                 (generation / name).write_bytes(b'ok')
+            (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
+            bars = gzip.compress(json.dumps({'version': 1, 'days': [20261110], 'stocks': {'AAPL': {'c': [100]}}}).encode())
+            (generation / 'bar-history.json.gz').write_bytes(bars)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
             publish_us.verify_release_files(generation, manifest)
+
+            (generation / 'dhan-ids.json').write_text('{}')
+            with self.assertRaisesRegex(RuntimeError, 'dhan-ids.json'):
+                publish_us.verify_release_files(generation, manifest)
+            (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
+
             (generation / 'bar-history-recent.json.gz').unlink()
             with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
                 publish_us.verify_release_files(generation, manifest)

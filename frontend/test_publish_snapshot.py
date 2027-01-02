@@ -1,9 +1,11 @@
 import gzip
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, nullcontext, redirect_stdout
 import io
 import json
 from pathlib import Path
 import tempfile
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -35,6 +37,19 @@ class SnapshotPublicationTests(unittest.TestCase):
                 self.assertFalse(ledger.with_name(ledger.name + '.tmp').exists())
                 same = publish(root, output)
             self.assertEqual(first['revision'], same['revision'])
+
+    def test_a_failed_calculation_cancels_the_background_chart_upload(self):
+        with tempfile.TemporaryDirectory() as folder, ThreadPoolExecutor(max_workers=1) as executor:
+            root = Path(folder) / 'edl'; root.mkdir(); self.fixture(root)
+            store = Mock(cancelled=threading.Event())
+            upload = executor.submit(store.cancelled.wait, 30)  # Runs until it is cancelled.
+            with patch('publish_snapshot.charts_enabled', return_value=True), \
+                    patch('publish_snapshot.start_object_upload', return_value=('c'*64, store, executor, upload)), \
+                    patch('publish_snapshot.add_chart_patterns', side_effect=ValueError('calculation failed')):
+                with self.assertRaisesRegex(ValueError, 'calculation failed'):
+                    publish(root, Path(folder) / 'public')
+            self.assertIs(upload.result(timeout=0), True)  # False would mean it ran its full 30 seconds.
+            self.assertFalse((Path(folder) / 'public/current.json').exists())
 
     def test_benchmark_csv_correction_changes_release_identity_and_retries_are_stable(self):
         with tempfile.TemporaryDirectory() as folder:

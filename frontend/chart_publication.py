@@ -11,6 +11,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import threading
 import re
 import time
 import sys
@@ -35,6 +36,7 @@ def write_json(path, payload):
 R2_SETTINGS = ('R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_PUBLIC_BASE_URL')
 OBJECT_NAME = re.compile(r'[a-f0-9]{64}\.json\.gz\Z')
 R2_VERIFY_BATCH_SIZE = 2048
+R2_COMMAND_SECONDS = 2700
 
 
 def inventory_bytes(names):
@@ -222,7 +224,10 @@ def prepare_archives(chart_root):
         for digest in archives.values():
             destination = chart_root / 'objects' / (digest + '.json.gz')
             destination.parent.mkdir(exist_ok=True)
-            shutil.copyfile(prepared / destination.name, destination)
+            # Whole or absent: the background upload may be listing this folder (start_object_upload).
+            temporary = destination.with_name(destination.name + '.tmp')
+            shutil.copyfile(prepared / destination.name, temporary)
+            temporary.replace(destination)
     inputs = {'classified': root / 'filing_history.json.gz',
               'raw': root / 'filing_history_data' / 'filing_history.json'}
     def pack(item):
@@ -262,6 +267,8 @@ def prepare_archives(chart_root):
 class R2Store:
     # India's verified-object inventory; the US release keeps its own (publish_us.US_INVENTORY).
     inventory = 'verified-objects/current.txt'
+    # Set on a store that uploads in the background: once the event is set, its rclone commands stop.
+    cancelled = None
 
     def __init__(self, inventory=inventory):
         # Each market keeps its own record of verified objects; India's is the default.
@@ -284,16 +291,32 @@ class R2Store:
     def run(self, *args):
         # R2 can return 501 to rclone's post-PUT HEAD; bulk uploads get a download check.
         started = time.perf_counter()
+        command = ['rclone', *args, '--s3-no-check-bucket', '--s3-no-head',
+                   '--contimeout', '15s', '--timeout', '1m', '--retries', '3', '--low-level-retries', '5',
+                   '--max-duration', '40m', '--cutoff-mode', 'HARD',
+                   '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE']
         try:
-            subprocess.run(['rclone', *args, '--s3-no-check-bucket', '--s3-no-head',
-                            '--contimeout', '15s', '--timeout', '1m', '--retries', '3', '--low-level-retries', '5',
-                            '--max-duration', '40m', '--cutoff-mode', 'HARD',
-                            '--stats', '30s', '--stats-one-line', '--stats-log-level', 'NOTICE'],
-                           env=self.env, check=True, timeout=2700)
-        except subprocess.TimeoutExpired as error:
-            raise RuntimeError(f'R2 {args[0]} exceeded the 45-minute subprocess limit; release was not completed') from error
+            self.raise_if_cancelled(args[0])
+            with subprocess.Popen(command, env=self.env) as process:
+                try:
+                    while process.poll() is None:
+                        try:
+                            process.wait(timeout=0.5)
+                        except subprocess.TimeoutExpired:
+                            self.raise_if_cancelled(args[0])
+                            if time.perf_counter() - started > R2_COMMAND_SECONDS:
+                                raise RuntimeError(f'R2 {args[0]} exceeded the 45-minute subprocess limit; release was not completed')
+                except BaseException:
+                    process.kill()
+                    raise
+            if process.returncode:
+                raise subprocess.CalledProcessError(process.returncode, command)
         finally:
             print(f'R2 {args[0]} elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+
+    def raise_if_cancelled(self, command):
+        if self.cancelled is not None and self.cancelled.is_set():
+            raise RuntimeError(f'R2 {command} cancelled: the publication failed')
 
     def remote(self, key):
         return f'charts:{self.bucket}/{key}'
@@ -413,7 +436,38 @@ class R2Store:
             self.run('copyto', str(file), self.remote(key), '--immutable', '--checksum')
 
 
-def complete_release(chart_root, output, manifest, store=None):
+def start_object_upload(chart_root, output, session, store=None):
+    """Validate charts once and, for R2 object releases, upload immutable objects in the background.
+
+    Setting `store.cancelled` stops that upload, and the rclone command it is running.
+    """
+    started = time.perf_counter()
+    revision = chart_revision(chart_root, session)
+    print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+    index = json.loads((chart_root / 'index.json').read_text()) if (chart_root / 'index.json').exists() else {}
+    if index.get('schemaVersion') != 2:
+        return revision, store, None, None
+    if store is None and os.environ.get('EDL_CHART_STORAGE', 'local') == 'r2':
+        store = R2Store()
+    if not store:
+        return revision, None, None, None
+    previous_path = output / 'current.json'
+    previous = json.loads(previous_path.read_text()) if previous_path.exists() else None
+    if previous and previous['sessionDate'] > session:
+        raise RuntimeError('Refusing to publish an older session over the current release')
+    store.cancelled = threading.Event()
+
+    def upload():
+        started = time.perf_counter()
+        try:
+            return store.upload_objects(chart_root / 'objects', store.load_inventory(previous))
+        finally:
+            print(f'Background object upload elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+    executor = ThreadPoolExecutor(max_workers=1)
+    return revision, store, executor, executor.submit(upload)
+
+
+def complete_release(chart_root, output, manifest, store=None, *, validated_revision=None, uploaded_objects_future=None):
     """Failed uploads/archival leave the previous browser pointer intact."""
     if store is None and not charts_enabled():
         print('WARNING: R2 configuration missing (' + ', '.join(missing_r2_settings()) + '); publishing scanner data without charts.', flush=True)
@@ -425,8 +479,11 @@ def complete_release(chart_root, output, manifest, store=None):
         return manifest
     index = json.loads((chart_root / 'index.json').read_text()) if (chart_root / 'index.json').exists() else {}
     if index.get('schemaVersion') == 2:
-        return complete_object_release(chart_root, output, manifest, store)
-    revision = chart_revision(chart_root, manifest['sessionDate'])
+        return complete_object_release(
+            chart_root, output, manifest, store,
+            validated_revision=validated_revision, uploaded_objects_future=uploaded_objects_future,
+        )
+    revision = validated_revision or chart_revision(chart_root, manifest['sessionDate'])
     manifest = dict(manifest, schemaVersion=6, chartRevision=revision)
     manifest.pop('rotationHistoryObject', None)  # Legacy chart releases publish no rotation history.
     existing_release = output / 'revisions' / manifest['revision'] / 'release.json'
@@ -470,10 +527,13 @@ def complete_release(chart_root, output, manifest, store=None):
     return manifest
 
 
-def complete_object_release(chart_root, output, manifest, store=None):
-    started = time.perf_counter()
-    revision = chart_revision(chart_root, manifest['sessionDate'])
-    print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+def complete_object_release(chart_root, output, manifest, store=None, *, validated_revision=None, uploaded_objects_future=None):
+    if validated_revision is None:
+        started = time.perf_counter()
+        revision = chart_revision(chart_root, manifest['sessionDate'])
+        print(f'Chart validation elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+    else:
+        revision = validated_revision
     index = json.loads((chart_root / 'index.json').read_text())
     previous_path = output / 'current.json'
     previous = json.loads(previous_path.read_text()) if previous_path.exists() else None
@@ -507,8 +567,13 @@ def complete_object_release(chart_root, output, manifest, store=None):
     if store:
         base = store.base_url
         started = time.perf_counter()
-        verified = store.load_inventory(previous)
-        files = store.upload_objects(chart_root / 'objects', verified)
+        if uploaded_objects_future is not None:
+            files = uploaded_objects_future.result()
+            if archives:
+                files = store.upload_objects(chart_root / 'objects', files)
+        else:
+            verified = store.load_inventory(previous)
+            files = store.upload_objects(chart_root / 'objects', verified)
         rotation = chart_root / 'rotation'
         if existing is None and manifest.get('rotationHistoryObject'):
             try:
@@ -520,7 +585,8 @@ def complete_object_release(chart_root, output, manifest, store=None):
                 print(f'WARNING: rotation upload unavailable; publishing scanner without rotation: {error}', flush=True)
                 manifest.pop('rotationHistoryObject', None)
                 manifest.pop('rotationUrlTemplate', None)
-        print(f'Object upload and verification elapsed: {time.perf_counter() - started:.2f}s', flush=True)
+        label = 'Object upload and verification' if uploaded_objects_future is None else 'Remaining object upload'
+        print(f'{label} elapsed: {time.perf_counter() - started:.2f}s', flush=True)
         manifest['publishedAt'] = manifest['sessionDate'] + 'T00:00:00Z'
         manifest['dataIndexUrl'] = f"{base}/releases/{manifest['revision']}/index.json"
         manifest['objectUrlTemplate'] = f'{base}/objects/{{hash}}.json.gz'

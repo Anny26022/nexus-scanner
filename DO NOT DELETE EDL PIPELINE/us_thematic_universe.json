@@ -515,7 +515,7 @@
   "AMD": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Compute & Acceleration",
       "AI - Edge & Embedded Systems",
       "Autonomous - Sensors & Perception Systems",
@@ -641,7 +641,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Ads, Search & Recommendations",
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Cloud & Infrastructure",
       "AI - Data Infrastructure & Enablement",
       "AI - Power & Energy Solutions",
@@ -765,7 +765,7 @@
   "ANT": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Apps, Domain-Specific AI",
       "AI - Enterprise Productivity & Software Integration",
       "AI - Foundation Models & Platforms"
@@ -4205,7 +4205,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Ads, Search & Recommendations",
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Cloud & Infrastructure",
       "AI - Compute & Acceleration",
       "AI - Data Infrastructure & Enablement",
@@ -4791,7 +4791,7 @@
   "IBM": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Cloud & Infrastructure",
       "AI - Power & Energy Solutions",
       "AI - Foundation Models & Platforms",
@@ -5992,7 +5992,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Ads, Search & Recommendations",
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Foundation Models & Platforms",
       "Biometrics - Recognition & Analytics",
       "E-commerce - Social & Influencer Commerce",
@@ -6304,7 +6304,7 @@
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
       "AI - Ads, Search & Recommendations",
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Cloud & Infrastructure",
       "AI - Compute & Acceleration",
       "AI - Data Infrastructure & Enablement",
@@ -6894,7 +6894,7 @@
   "NVDA": {
     "primary_theme": "Artificial Intelligence",
     "subthemes": [
-      "AI - AGI, general intelligence",
+      "AI - AGI, General Intelligence",
       "AI - Compute & Acceleration",
       "AI - Data Infrastructure & Enablement",
       "AI - Edge & Embedded Systems",
@@ -9122,15 +9122,6 @@
     ],
     "themes": [
       "Real Estate & REITs"
-    ]
-  },
-  "STEM": {
-    "primary_theme": "Smart Home",
-    "subthemes": [
-      "Smart Home - Energy & Utilities"
-    ],
-    "themes": [
-      "Smart Home"
     ]
   },
   "STKH": {

@@ -35,6 +35,7 @@ from market_overview import benchmark_series, index_closes, market_overview
 from etf_snapshot import build_etf_snapshot, prune_etf_snapshots
 import rotation_history
 import build_chart_artifacts
+from bar_history import RECENT_SESSIONS, bar_history
 from site_data import POINTER_PREFIX, US_SESSIONS, enabled, stored_pointers, upload_pointer, upload_revision
 from chart_publication import ROTATION_PREFIX, R2Store, chart_revision, charts_enabled, file_digest, missing_r2_settings
 from edl_pipeline.scanner.presets import list_presets
@@ -55,6 +56,8 @@ ROTATION_BENCHMARKS = {'SPX': 'SPY', 'NDX': 'QQQ', 'DJI': 'DIA', 'RUT': 'IWM'}
 # objects in the shared objects/ prefix; the US keeps its own record of verified objects.
 CHART_INDEXES = ('SPY', 'QQQ', 'DIA', 'IWM')
 US_INVENTORY = 'verified-objects/us-current.txt'
+# How long a release keeps its bar history files: past the live one's day, for tabs and caches a release behind or a rollback.
+BAR_HISTORY_DAYS = 5
 # India's chart directory fields that US stocks carry (F&O, surveillance, series and circuit bands are India's).
 CHART_DIRECTORY_FIELDS = ('symbol', 'name', 'close', 'changePct', 'marketCapCrore', 'freeFloatPct', 'sector', 'industry', 'listingDate')
 US_ROTATION = rotation_history.RotationMarket(
@@ -165,7 +168,7 @@ MARKET_BENCHMARK_KEY = 'NIFTY_50'
 # Preset floors in this market's units: $300M market cap, a $5 close, $2M a day of 50-session turnover.
 US_ELIGIBILITY = {'minMarketCapCr': 300, 'minPrice': 5, 'minTurnoverCr': 2}
 CODE_FILES = ('publish_us.py', 'publish_snapshot.py', 'market_overview.py', 'rotation_history.py', 'scanner_bridge.py', 'packed_snapshot.py', 'snapshot_technicals.py',
-              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json', 'chart_patterns.py', 'src/patterns/chartPatterns.ts')
+              'public_payload.py', 'etf_snapshot.py', 'src/data/snapshotTechnicals.json', 'src/data/presetEligibility.json', 'chart_patterns.py', 'src/patterns/chartPatterns.ts', 'bar_history.py')
 
 
 def us_context(root):
@@ -238,12 +241,97 @@ def refuse_older_session(previous, session):
         raise RuntimeError(f'Refusing to publish US session {session} over the current {previous["sessionDate"]} release')
 
 
+def _valid_bar_history(data, session_day, label):
+    if not isinstance(data, dict) or data.get('version') != 1:
+        raise RuntimeError(f'{label} has invalid version')
+    days = data.get('days')
+    stocks = data.get('stocks')
+    if not isinstance(days, list) or not days or not all(isinstance(d, int) and not isinstance(d, bool) for d in days):
+        raise RuntimeError(f'{label} has invalid days')
+    if days[-1] != session_day:
+        raise RuntimeError(f'{label} session {days[-1]} does not match {session_day}')
+    if not isinstance(stocks, dict) or not stocks:
+        raise RuntimeError(f'{label} has no stocks')
+    for sym, entry in stocks.items():
+        if not isinstance(sym, str) or not sym or not isinstance(entry, dict):
+            raise RuntimeError(f'{label} has invalid stock entry')
+        lengths = {len(entry.get(k)) if isinstance(entry.get(k), list) else -1 for k in ('c', 'o', 'h', 'l', 'v')}
+        length = next(iter(lengths))
+        if len(lengths) != 1 or length <= 0 or length > len(days):
+            raise RuntimeError(f'{label} has malformed bar arrays for {sym}')
+        for k in ('c', 'o', 'h', 'l', 'v'):
+            if not all(type(val) is int for val in entry[k]):  # Whole price steps and shares; a bool is not one.
+                raise RuntimeError(f'{label} has invalid {k} value for {sym}')
+        if min(entry['v']) < 0:
+            raise RuntimeError(f'{label} has out-of-range v value for {sym}')
+        # Without `d` the bars are the latest sessions in a row; with it, each bar's position in `days`, in order.
+        at = entry.get('d')
+        if 'd' in entry and (not isinstance(at, list) or len(at) != length or not all(type(p) is int for p in at)
+                             or at != sorted(set(at)) or at[0] < 0 or at[-1] >= len(days)):
+            raise RuntimeError(f'{label} has invalid session positions for {sym}')
+    return data
+
+
+def _held_days(days, entry):
+    """The sessions an entry's bars belong to, as the app places them."""
+    return [days[at] for at in entry['d']] if 'd' in entry else days[-len(entry['c']):]
+
+
+def verify_release_files(generation, manifest):
+    """Ensure every revision-scoped file named in `manifest` exists, is non-empty, and matches the live-data contract."""
+    prefix = f"/data/revisions/{manifest['revision']}/"
+    missing = []
+    for key, value in manifest.items():
+        if not key.endswith('Url') or not isinstance(value, str) or not value.startswith(prefix):
+            continue
+        rel = value[len(prefix):]
+        path = generation / rel
+        if not path.is_file() or path.stat().st_size == 0:
+            missing.append(rel)
+    if missing:
+        raise RuntimeError(f"Release {manifest['revision'][:12]} missing advertised artifacts: {', '.join(missing)}")
+    if 'dhanIdsUrl' in manifest:
+        ids = json.loads((generation / 'dhan-ids.json').read_text())
+        if not isinstance(ids, dict) or not ids or not all(
+            isinstance(k, str) and k and isinstance(v, int) and not isinstance(v, bool) and v > 0
+            for k, v in ids.items()
+        ):
+            raise RuntimeError('dhan-ids.json is empty or invalid')
+    session_day = int(manifest['sessionDate'].replace('-', ''))
+    full_bars = None
+    if 'barHistoryUrl' in manifest:
+        full_bars = _valid_bar_history(json.loads(gzip.decompress((generation / 'bar-history.json.gz').read_bytes())), session_day, 'bar-history.json.gz')
+    if 'recentBarHistoryUrl' in manifest:
+        recent_bars = _valid_bar_history(json.loads(gzip.decompress((generation / 'bar-history-recent.json.gz').read_bytes())), session_day, 'bar-history-recent.json.gz')
+        if manifest.get('recentBarHistoryFrom') != recent_bars['days'][0]:
+            raise RuntimeError('recentBarHistoryFrom does not match bar-history-recent.json.gz')
+        if full_bars is not None:
+            if set(recent_bars['stocks']) != set(full_bars['stocks']):
+                raise RuntimeError('bar-history-recent.json.gz stocks do not match bar-history.json.gz')
+            if recent_bars['days'] != full_bars['days'][-len(recent_bars['days']):]:
+                raise RuntimeError('bar-history-recent.json.gz days do not match bar-history.json.gz')
+            for sym, recent_entry in recent_bars['stocks'].items():
+                full_entry = full_bars['stocks'][sym]
+                n = len(recent_entry['c'])
+                offset = len(full_entry['c']) - n
+                if _held_days(recent_bars['days'], recent_entry) != _held_days(full_bars['days'], full_entry)[max(offset, 0):]:
+                    raise RuntimeError(f'bar-history-recent.json.gz sessions do not match bar-history.json.gz for {sym}')
+                if n > len(full_entry['c']) or sum(full_entry['c'][:offset + 1]) != recent_entry['c'][0] or recent_entry['c'][1:] != full_entry['c'][offset + 1:]:
+                    raise RuntimeError(f'bar-history-recent.json.gz c does not match bar-history.json.gz for {sym}')
+                for k in ('o', 'h', 'l', 'v'):
+                    if len(recent_entry[k]) != n or recent_entry[k] != full_entry[k][offset:]:
+                        raise RuntimeError(f'bar-history-recent.json.gz {k} does not match bar-history.json.gz for {sym}')
+
+
 def manifest_for(revision, session, total, *, market_overview=False, etf_snapshot=False, financial_history=False,
-                 earnings_calendar=False, benchmark=False):
+                 earnings_calendar=False, benchmark=False, dhan_ids=False, bars=False, recent_from=None):
     base = f'/data/revisions/{revision}'
     return {'revision': revision, 'sessionDate': session, 'publishedAt': f'{session}T00:00:00Z', 'schemaVersion': 4,
             **({'earningsCalendarUrl': f'{base}/earnings-calendar.json.gz'} if earnings_calendar else {}),
             **({'benchmarkUrl': f'{base}/benchmark.json.gz'} if benchmark else {}),
+            **({'dhanIdsUrl': f'{base}/dhan-ids.json'} if dhan_ids else {}),
+            **({'barHistoryUrl': f'{base}/bar-history.json.gz'} if bars else {}),
+            **({'recentBarHistoryUrl': f'{base}/bar-history-recent.json.gz', 'recentBarHistoryFrom': recent_from} if recent_from else {}),
             **({'marketOverviewUrl': f'{base}/market-overview.json.gz'} if market_overview else {}),
             **({'etfDatasetUrl': f'{base}/etfs.json.gz'} if etf_snapshot else {}),
             **({'financialHistoryUrl': f'{base}/financial-history.json.gz',
@@ -411,6 +499,25 @@ def archive_us_session(output, manifest, store=None):
     return entry
 
 
+def prune_bar_histories(store, live):
+    """Deletes the live scans' two bar files (14 MB a release) from every release older than BAR_HISTORY_DAYS but the live one.
+
+    Only the latest release's are ever read; the rest of an old release stays, as past sessions read it. Goes by the
+    files' age, not the session list: a second release of one session is not listed, and what a failed run leaves is
+    found by the next. Never fails a release, which is live by now.
+    """
+    try:
+        # The first filter that matches decides. The live release can be old itself: an unchanged one published again.
+        # Only 64-hex-char release revision directories at depth 2; never match non-revision folders or financial-history/.
+        rev_glob = '{{[0-9a-f]{64}}}'
+        store.cache_command('delete', store.remote('releases'), '--filter', f'- /{live}/**',
+                            '--filter', f'+ /{rev_glob}/bar-history.json.gz',
+                            '--filter', f'+ /{rev_glob}/bar-history-recent.json.gz', '--filter', '- *',
+                            '--max-depth', '2', '--min-age', f'{BAR_HISTORY_DAYS}d', '--use-server-modtime')
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f'WARNING: old US bar history not deleted: {error}', flush=True)
+
+
 def publish_us(root, output=OUTPUT, *, workers=0):
     charts_enabled()  # refuses an EDL_CHART_STORAGE other than local or r2, as India's publish does
     root, output = Path(root), Path(output)
@@ -467,7 +574,15 @@ def publish_us(root, output=OUTPUT, *, workers=0):
             etf_source = local_etf.read_bytes()
     # SPY's closes in India's benchmark.json shape (the market benchmark the app compares against), named by benchmarkUrl.
     benchmark = benchmark_series(root, source_bytes, session, UNITED_STATES.benchmark, 'S&P 500 (SPY)')
+    # Recent daily bars of every stock, for the app's live scans.
+    aligned = [row['symbol'] for row in published if row.get('historyAligned')]
+    frame_of = lambda symbol: cache.frame(root, symbol, session)
+    bars = bar_history(aligned, frame_of, session)
+    recent_bars = bar_history(aligned, frame_of, session, RECENT_SESSIONS)
+    if bars is None:
+        print(f'::warning::No US stock has usable daily bars for {session}; published without live scan history.', flush=True)
     digest = hashlib.sha256(b'market:us')
+    digest.update(bars or b'no-bars')
     for name, data in source_bytes.items():
         digest.update(name.encode()); digest.update(data)
     digest.update(b'etf_snapshot'); digest.update(etf_source or b'no-etfs')
@@ -528,9 +643,18 @@ def publish_us(root, output=OUTPUT, *, workers=0):
     if benchmark is not None:
         (generation / 'benchmark.json.gz').write_bytes(gzip.compress(
             json.dumps(benchmark, separators=(',', ':'), allow_nan=False).encode(), compresslevel=9, mtime=0))
+    # Symbol -> Dhan id, for the app's live US prices (dhan.live_ids).
+    dhan_ids = source_bytes.get('dhan_ids.json.gz')
+    if dhan_ids is not None:
+        (generation / 'dhan-ids.json').write_bytes(gzip.decompress(dhan_ids))
+    if bars is not None:
+        (generation / 'bar-history.json.gz').write_bytes(bars)
+        (generation / 'bar-history-recent.json.gz').write_bytes(recent_bars)
     manifest = manifest_for(revision, session, len(rows), market_overview=overview is not None,
                             etf_snapshot=etf_bytes is not None, financial_history=bool(histories),
-                            earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None)
+                            earnings_calendar=calendar_bytes is not None, benchmark=benchmark is not None,
+                            dhan_ids=dhan_ids is not None, bars=bars is not None,
+                            recent_from=next(iter(json.loads(gzip.decompress(recent_bars))['days']), None) if recent_bars is not None else None)
     if taxonomy:
         taxonomy_bytes = json.dumps(taxonomy, separators=(',', ':'), allow_nan=False).encode()
         (generation / 'theme-classification.json.gz').write_bytes(gzip.compress(taxonomy_bytes, mtime=0))
@@ -567,6 +691,8 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         manifest['rotationUrlTemplate'] = '/data/rotation/{hash}.json.gz'
     previous_path = output / POINTER
     refuse_older_session(json.loads(previous_path.read_text()) if previous_path.is_file() else None, session)
+    # Before anything is uploaded: a release that fails this leaves nothing behind in R2.
+    verify_release_files(generation, manifest)
     write_json(generation / 'release.json', manifest)
     store = None
     if enabled():
@@ -613,6 +739,7 @@ def publish_us(root, output=OUTPUT, *, workers=0):
         if session_record:
             upload_pointer(store, output, US_SESSIONS)
         upload_pointer(store, output, POINTER)
+        prune_bar_histories(store, revision)
     elif os.environ.get('EDL_CHART_STORAGE', 'local') == 'r2':
         raise RuntimeError('R2 configuration missing (' + ', '.join(missing_r2_settings()) + '); the US release is local only.')
     if rotation_hash:

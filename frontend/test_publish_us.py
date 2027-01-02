@@ -1,9 +1,17 @@
+import gzip
 import json
+import os
 import shutil
+import subprocess
 import tempfile
+import time
 from pathlib import Path
 import unittest
+from unittest import mock
 
+import pandas as pd
+
+from bar_history import bar_history
 import publish_us
 from publish_snapshot import tradingview_row
 import site_data
@@ -38,17 +46,128 @@ class PublishUsTests(unittest.TestCase):
         self.assertNotIn('marketOverviewUrl', manifest)
         self.assertNotIn('etfDatasetUrl', manifest)
         self.assertNotIn('financialHistoryUrl', manifest)
+        self.assertNotIn('dhanIdsUrl', manifest)
         base = '/data/revisions/' + 'a' * 64
         self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, market_overview=True)['marketOverviewUrl'],
                          base + '/market-overview.json.gz')
         self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, etf_snapshot=True)['etfDatasetUrl'],
                          base + '/etfs.json.gz')
+        self.assertEqual(publish_us.manifest_for('a' * 64, '2026-11-09', 3, dhan_ids=True)['dhanIdsUrl'], base + '/dhan-ids.json')
         fin_manifest = publish_us.manifest_for('a' * 64, '2026-11-09', 3, financial_history=True)
         self.assertEqual(fin_manifest['financialHistoryUrl'], base + '/financial-history.json.gz')
         self.assertEqual(fin_manifest['financialHistoryUrlTemplate'], base + '/financial-history/{symbol}.json.gz')
         self.assertEqual({key: manifest[key] for key in ('datasetUrl', 'datasetGzipUrl', 'datasetPackedGzipUrl', 'iposUrl')},
                          {'datasetUrl': base + '/stocks.json', 'datasetGzipUrl': base + '/stocks.json.gz',
                           'datasetPackedGzipUrl': base + '/stocks.packed.json.gz', 'iposUrl': base + '/ipos.json.gz'})
+
+    def test_a_release_publishes_the_live_price_ids_and_names_them(self):
+        ids = {'AAPL': 10000025, 'BRK.B': 10001427}
+
+        def release(folder, with_ids):
+            root, output = Path(folder) / 'root', Path(folder) / 'output'
+            root.mkdir()
+            if with_ids:
+                (root / 'dhan_ids.json.gz').write_bytes(gzip.compress(json.dumps(ids).encode()))
+            # No stocks, charts or rotation: only the release's own files are under test.
+            with mock.patch.multiple(publish_us, ScannerCache=mock.DEFAULT, enabled=lambda: False, charts_enabled=lambda: False,
+                                     us_context=lambda root: ({'stocks': {}}, '2026-11-09'), stock_rows=lambda *args: (row for row in ()),
+                                     benchmark_series=lambda *args: None, market_overview=lambda *args: None,
+                                     chart_objects=mock.Mock(side_effect=ValueError('no charts')),
+                                     rotation_objects=mock.Mock(side_effect=ValueError('no rotation'))), \
+                    mock.patch.dict('os.environ', {'EDL_CHART_STORAGE': 'local'}):
+                publish_us.publish_us(root, output)
+            pointer = json.loads((output / publish_us.POINTER).read_text())
+            return pointer, output / 'revisions' / pointer['revision']
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, with_ids=True)
+            self.assertEqual(pointer['dhanIdsUrl'], f"/data/revisions/{pointer['revision']}/dhan-ids.json")
+            self.assertEqual(json.loads((generation / 'dhan-ids.json').read_text()), ids)
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, with_ids=False)
+            self.assertNotIn('dhanIdsUrl', pointer)
+            self.assertFalse((generation / 'dhan-ids.json').exists())
+
+    def test_a_release_publishes_the_bar_files_and_names_them(self):
+        bars = frame(pd.bdate_range(end='2026-11-09', periods=12), [10.0] * 12)
+
+        def release(folder, aligned, bars=bars, **patches):
+            root, output = Path(folder) / 'root', Path(folder) / 'output'
+            root.mkdir()
+            row = {'symbol': 'AAPL', 'historyAligned': aligned}
+            with mock.patch.multiple(publish_us, ScannerCache=mock.Mock(return_value=mock.Mock(frame=lambda *args: bars)),
+                                     enabled=lambda: False, charts_enabled=lambda: False,
+                                     us_context=lambda root: ({'stocks': {'AAPL': {'symbol': 'AAPL'}}}, '2026-11-09'),
+                                     stock_rows=lambda *args: (item for item in [(row, False)]),
+                                     enrich_row=lambda *args: None, add_chart_patterns=lambda *args: None,
+                                     benchmark_series=lambda *args: None, market_overview=lambda *args: None,
+                                     chart_objects=mock.Mock(side_effect=ValueError('no charts')),
+                                     rotation_objects=mock.Mock(side_effect=ValueError('no rotation'))), \
+                    mock.patch.multiple(publish_us, **{'R2Store': publish_us.R2Store, **patches}), \
+                    mock.patch.dict('os.environ', {'EDL_CHART_STORAGE': 'local'}):
+                publish_us.publish_us(root, output)
+            pointer = json.loads((output / publish_us.POINTER).read_text())
+            return pointer, output / 'revisions' / pointer['revision']
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=True)
+            for key, name, sessions in (('barHistoryUrl', 'bar-history.json.gz', 12), ('recentBarHistoryUrl', 'bar-history-recent.json.gz', 10)):
+                self.assertEqual(pointer[key], f"/data/revisions/{pointer['revision']}/{name}")
+                held = json.loads(gzip.decompress((generation / name).read_bytes()))
+                self.assertEqual((len(held['days']), list(held['stocks'])), (sessions, ['AAPL']))
+            self.assertEqual(pointer['recentBarHistoryFrom'], held['days'][0])
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=False)
+            self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
+            self.assertFalse(list(generation.glob('bar-history*')))
+        # Aligned, but over the price limit: the release still goes out, without the two files.
+        with tempfile.TemporaryDirectory() as tmp:
+            pointer, generation = release(tmp, aligned=True, bars=frame(pd.bdate_range(end='2026-11-09', periods=12), [300_000.0] * 12))
+            self.assertFalse({'barHistoryUrl', 'recentBarHistoryUrl', 'recentBarHistoryFrom'} & set(pointer))
+            self.assertFalse(list(generation.glob('bar-history*')))
+        # In R2 mode a release that fails its check has touched nothing in R2.
+        store = mock.Mock()
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(RuntimeError, 'bad release'):
+            release(tmp, aligned=True, enabled=lambda: True, R2Store=store,
+                    verify_release_files=mock.Mock(side_effect=RuntimeError('bad release')))
+        store.assert_not_called()
+
+    def test_a_failed_cleanup_of_old_bar_files_does_not_stop_the_release(self):
+        store = mock.Mock(cache_command=mock.Mock(side_effect=subprocess.CalledProcessError(1, ['rclone'])))
+        with mock.patch('builtins.print') as printed:
+            publish_us.prune_bar_histories(store, 'live')
+        self.assertEqual(printed.call_count, 1)
+
+    @unittest.skipUnless(shutil.which('rclone'), 'rclone is not installed')
+    def test_real_rclone_deletes_only_the_bar_files_of_old_releases(self):
+        bars = ('bar-history.json.gz', 'bar-history-recent.json.gz')
+        kept = ('release.json', 'stocks.json.gz', 'bar-history-audit.json.gz', 'financial-history.json.gz', 'financial-history/bar-history.json.gz')
+        with tempfile.TemporaryDirectory() as tmp:
+            bucket = Path(tmp)
+            live, previous, old, older = 'a' * 64, 'b' * 64, 'c' * 64, 'd' * 64
+            for release, days in ((live, 30), (previous, 4), (old, 6), (older, 60), ('archive-manual', 60)):
+                for name in (*kept, *bars):
+                    path = bucket / 'releases' / release / name
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text('x')
+                    os.utime(path, (time.time() - days * 86_400,) * 2)
+            other = bucket / 'objects' / old / bars[0]
+            other.parent.mkdir(parents=True)
+            other.write_text('x')
+            os.utime(other, (0, 0))
+
+            class Store:
+                remote = staticmethod(lambda key: str(bucket / key))
+
+                def cache_command(self, *args):
+                    return subprocess.run([shutil.which('rclone'), *args], check=True, capture_output=True, timeout=60).stdout
+            publish_us.prune_bar_histories(Store(), live)
+            names = lambda release: {path.relative_to(bucket / 'releases' / release).as_posix() for path in (bucket / 'releases' / release).rglob('*.*') if path.is_file()}
+            for release in (old, older):
+                self.assertEqual(names(release), set(kept))
+            for release in (live, previous, 'archive-manual'):
+                self.assertEqual(names(release), {*kept, *bars})
+            self.assertTrue(other.is_file())
 
     def test_us_floors_cover_every_preset_eligibility_rule(self):
         rules = json.loads((Path(__file__).parent / 'src/data/presetEligibility.json').read_text())
@@ -281,6 +400,90 @@ class PublishUsTests(unittest.TestCase):
         self.assertEqual(with_benchmark['benchmarkUrl'], f"/data/revisions/{'a' * 64}/benchmark.json.gz")
         self.assertNotIn('benchmarkUrl', publish_us.manifest_for('a' * 64, '2026-11-20', 10))
 
+    def test_verify_release_files_rejects_missing_or_empty_advertised_artifacts(self):
+        with tempfile.TemporaryDirectory() as folder:
+            generation = Path(folder)
+            revision = 'a' * 64
+            manifest = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261120)
+            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
+                (generation / name).write_bytes(b'ok')
+            (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
+            bars = gzip.compress(json.dumps({
+                'version': 1, 'days': [20261120],
+                'stocks': {'AAPL': {'c': [100], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}},
+            }).encode())
+            (generation / 'bar-history.json.gz').write_bytes(bars)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
+            publish_us.verify_release_files(generation, manifest)
+
+            bad_from = publish_us.manifest_for(revision, '2026-11-20', 10, dhan_ids=True, bars=True, recent_from=20261110)
+            with self.assertRaisesRegex(RuntimeError, 'recentBarHistoryFrom'):
+                publish_us.verify_release_files(generation, bad_from)
+
+            for bad_payload in (
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [90, 100], 'o': [0, 0], 'h': [0, 0], 'l': [0, 0], 'v': [10, 10]}}},
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [None], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}}},
+                {'version': 1, 'days': [20261120], 'stocks': {'AAPL': {'c': [99], 'o': [0], 'h': [0], 'l': [0], 'v': [10]}}},
+            ):
+                (generation / 'bar-history-recent.json.gz').write_bytes(gzip.compress(json.dumps(bad_payload).encode()))
+                with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                    publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
+
+            (generation / 'dhan-ids.json').write_text('{"AAPL":null}')
+            with self.assertRaisesRegex(RuntimeError, 'dhan-ids.json'):
+                publish_us.verify_release_files(generation, manifest)
+            (generation / 'dhan-ids.json').write_text('{"AAPL":1}')
+
+            bad_bars = gzip.compress(json.dumps({'version': 1, 'days': [20250101], 'stocks': {'AAPL': {'c': [100]}}}).encode())
+            (generation / 'bar-history-recent.json.gz').write_bytes(bad_bars)
+            with self.assertRaisesRegex(RuntimeError, 'bar-history-recent.json.gz'):
+                publish_us.verify_release_files(generation, manifest)
+            (generation / 'bar-history-recent.json.gz').write_bytes(bars)
+
+            advertised = [value.rsplit('/', 1)[1] for key, value in manifest.items() if key.endswith('Url')]
+            self.assertEqual(len(advertised), 7)
+            for name in advertised:
+                held = (generation / name).read_bytes()
+                for breaks in ((generation / name).unlink, lambda: (generation / name).write_bytes(b'')):
+                    with self.subTest(name=name):
+                        breaks()
+                        with self.assertRaisesRegex(RuntimeError, f'missing advertised artifacts: {name}$'):
+                            publish_us.verify_release_files(generation, manifest)
+                        (generation / name).write_bytes(held)
+            publish_us.verify_release_files(generation, manifest)
+
+    def test_both_bar_files_must_place_a_stock_on_the_same_sessions(self):
+        days = ['2026-11-18', '2026-11-19', '2026-11-20']
+        gap = frame([days[0], days[2]], [5, 6])
+        frames = {'FULL': frame(days, [10, 11, 12]), 'GAP': gap}
+        with tempfile.TemporaryDirectory() as folder:
+            generation = Path(folder)
+            for name in ('stocks.json', 'stocks.json.gz', 'stocks.packed.json.gz', 'ipos.json.gz'):
+                (generation / name).write_bytes(b'ok')
+            full, recent = (bar_history(frames, frames.get, days[-1], sessions) for sessions in (300, 2))
+            (generation / 'bar-history.json.gz').write_bytes(full)
+            (generation / 'bar-history-recent.json.gz').write_bytes(recent)
+            manifest = publish_us.manifest_for('a' * 64, days[-1], 2, bars=True, recent_from=20261119)
+            publish_us.verify_release_files(generation, manifest)
+            # The same prices, one session early: only the position gives it away.
+            shifted = json.loads(gzip.decompress(recent)); shifted['stocks']['GAP']['d'] = [0]
+            (generation / 'bar-history-recent.json.gz').write_bytes(gzip.compress(json.dumps(shifted).encode()))
+            with self.assertRaisesRegex(RuntimeError, 'sessions do not match .* for GAP'):
+                publish_us.verify_release_files(generation, manifest)
+
+    def test_bar_history_values_and_session_positions_are_checked(self):
+        def check(**entry):
+            bars = {'c': [100, 1], 'o': [0, 0], 'h': [0, 0], 'l': [0, 0], 'v': [10, 10]}
+            publish_us._valid_bar_history({'version': 1, 'days': [20261118, 20261119, 20261120],
+                                           'stocks': {'AAPL': {**bars, **entry}}}, 20261120, 'bars')
+        check()            # Shorter than `days` without positions: listed later, the latest sessions.
+        check(d=[0, 2])
+        for entry in ({'c': [100, 1.5]}, {'c': [100, '1']}, {'c': [100, True]}, {'v': [10, -1]}, {'d': None}, {'d': [2]},
+                      {'d': [2, 0]}, {'d': [1, 1]}, {'d': [-1, 2]}, {'d': [0, 3]}, {'d': [0, '2']}):
+            with self.subTest(entry=entry), self.assertRaises(RuntimeError):
+                check(**entry)
+
     def test_us_ipo_record_structure_and_lockup_calculation(self):
         from datetime import date, timedelta
         sess_date = date.fromisoformat('2026-11-09')
@@ -323,6 +526,36 @@ class PublishUsTests(unittest.TestCase):
         tiny = publish_us.build_us_ipos([{'symbol': 'TINY', 'listing_date': list_100.isoformat(), 'market_cap': 800_000,
                                           'dollar_volume': 250_000}], sess_date.isoformat())['records'][0]
         self.assertEqual((tiny['market_cap_crore'], tiny['turnover_crore']), (0.8, 0.25))
+
+
+def frame(dates, closes):
+    return pd.DataFrame({'Date': pd.to_datetime(dates), 'Open': [close - 0.5 for close in closes], 'High': [close + 1 for close in closes],
+                         'Low': [close - 1 for close in closes], 'Close': closes, 'Volume': [1000.0 + i for i in range(len(closes))]})
+
+
+class BarHistoryTests(unittest.TestCase):
+    def test_bars_survive_the_round_trip(self):
+        days = ['2026-12-28', '2026-12-29', '2026-12-30']
+        frames = {
+            'FULL': frame(days, [10, 10.1234, 9]),
+            'NEW': frame(days[1:], [20, 21]),        # listed later: still every latest session, so no dates
+            'GAP': frame([days[0], days[2]], [5, 6]),
+            'STOPPED': frame(days[:2], [7, 7]),
+            'BRK.A': frame(days, [886_260, 886_261, 886_262]),
+            'FELL': frame(days, [300_000, 9, 9]),    # over the limit only before the recent sessions
+        }
+        data = json.loads(gzip.decompress(bar_history([*frames, 'NONE'], frames.get, '2026-12-30')))
+        self.assertEqual(data['days'], [20261228, 20261229, 20261230])
+        self.assertEqual(set(data['stocks']), {'FULL', 'NEW', 'GAP'})
+        self.assertEqual([symbol for symbol, stock in data['stocks'].items() if 'd' in stock], ['GAP'])
+        self.assertEqual(data['stocks']['GAP']['d'], [0, 2])
+        self.assertEqual(data['stocks']['FULL'], {'c': [100_000, 1234, -11_234], 'o': [-5000] * 3, 'h': [10_000] * 3, 'l': [5000] * 3, 'v': [1000, 1001, 1002]})
+        recent = json.loads(gzip.decompress(bar_history(frames, frames.get, '2026-12-30', 2)))
+        self.assertEqual(recent['days'], [20261229, 20261230])
+        self.assertEqual(recent['stocks']['FULL']['c'], [101_234, -11_234])
+        self.assertEqual(set(recent['stocks']), set(data['stocks']))
+        self.assertEqual(recent['stocks']['GAP']['c'], [60_000])
+        self.assertNotIn('d', recent['stocks']['GAP'])   # its one bar is the latest session, which needs no dates
 
 
 if __name__ == '__main__':
